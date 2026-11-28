@@ -45,6 +45,9 @@ x-mariadb-common: &mariadb-common
 # Variables comunes a todos los microservicios
 x-ms-common-env: &ms-common-env
   SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+  # Docker Desktop local tiene 8 GB de VM. Sin este límite cada JVM puede
+  # crecer hasta 1/4 de la memoria del host y el backend WSL termina OOM.
+  JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m -XX:MaxMetaspaceSize=192m"
   # Zona horaria institucional: los LocalDateTime.now() de los servicios
   # (notificaciones, outbox, auditoria) quedan en hora de Chile.
   TZ: America/Santiago
@@ -602,6 +605,7 @@ services:
     image: confluentinc/cp-zookeeper:7.5.0
     hostname: zookeeper-1
     container_name: zookeeper-1
+    restart: unless-stopped
     environment:
       ZOOKEEPER_SERVER_ID: 1
       ZOOKEEPER_CLIENT_PORT: 2181
@@ -610,6 +614,7 @@ services:
       ZOOKEEPER_SYNC_LIMIT: 2
       ZOOKEEPER_SERVERS: "zookeeper-1:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888"
       ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,srvr"
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
     volumes:
       - zk1_data:/var/lib/zookeeper/data
       - zk1_log:/var/lib/zookeeper/log
@@ -625,6 +630,7 @@ services:
     image: confluentinc/cp-zookeeper:7.5.0
     hostname: zookeeper-2
     container_name: zookeeper-2
+    restart: unless-stopped
     environment:
       ZOOKEEPER_SERVER_ID: 2
       ZOOKEEPER_CLIENT_PORT: 2181
@@ -633,6 +639,7 @@ services:
       ZOOKEEPER_SYNC_LIMIT: 2
       ZOOKEEPER_SERVERS: "zookeeper-1:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888"
       ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,srvr"
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
     volumes:
       - zk2_data:/var/lib/zookeeper/data
       - zk2_log:/var/lib/zookeeper/log
@@ -648,6 +655,7 @@ services:
     image: confluentinc/cp-zookeeper:7.5.0
     hostname: zookeeper-3
     container_name: zookeeper-3
+    restart: unless-stopped
     environment:
       ZOOKEEPER_SERVER_ID: 3
       ZOOKEEPER_CLIENT_PORT: 2181
@@ -656,6 +664,7 @@ services:
       ZOOKEEPER_SYNC_LIMIT: 2
       ZOOKEEPER_SERVERS: "zookeeper-1:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888"
       ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,srvr"
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
     volumes:
       - zk3_data:/var/lib/zookeeper/data
       - zk3_log:/var/lib/zookeeper/log
@@ -672,6 +681,11 @@ services:
     image: confluentinc/cp-kafka:7.5.0
     hostname: kafka-1
     container_name: kafka-1
+    restart: unless-stopped
+    # Si ZooKeeper se detuvo sin que Kafka alcanzara a desregistrarse, el nodo
+    # efímero /brokers/ids/1 tarda en expirar. La espera evita que el broker
+    # falle con NodeExists al arrancar todo el stack desde cero.
+    entrypoint: ["/bin/sh", "-c", "sleep 20 && exec /etc/confluent/docker/run"]
     depends_on:
       zookeeper-1:
         condition: service_healthy
@@ -695,6 +709,8 @@ services:
       KAFKA_DEFAULT_REPLICATION_FACTOR: 3
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_RETENTION_MINUTES: 10080
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
     healthcheck:
       test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 > /dev/null 2>&1"]
       interval: 15s
@@ -709,6 +725,7 @@ services:
     image: confluentinc/cp-kafka:7.5.0
     hostname: kafka-2
     container_name: kafka-2
+    restart: unless-stopped
     depends_on:
       zookeeper-1:
         condition: service_healthy
@@ -734,6 +751,8 @@ services:
       KAFKA_DEFAULT_REPLICATION_FACTOR: 3
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_RETENTION_MINUTES: 10080
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
     healthcheck:
       test: [ "CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 > /dev/null 2>&1" ]
       interval: 15s
@@ -748,6 +767,7 @@ services:
     image: confluentinc/cp-kafka:7.5.0
     hostname: kafka-3
     container_name: kafka-3
+    restart: unless-stopped
     depends_on:
       zookeeper-1:
         condition: service_healthy
@@ -773,6 +793,8 @@ services:
       KAFKA_DEFAULT_REPLICATION_FACTOR: 3
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_RETENTION_MINUTES: 10080
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
     healthcheck:
       test: [ "CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 > /dev/null 2>&1" ]
       interval: 15s
@@ -789,6 +811,7 @@ services:
         context: ./apps/backend
         dockerfile: ms-kafka-admin/Dockerfile
     container_name: ms-kafka-admin
+    restart: unless-stopped
     ports:
       - "8095:8095"
     environment:
@@ -796,6 +819,11 @@ services:
       SPRING_JPA_HIBERNATE_DDL_AUTO: none
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka-1:29092,kafka-2:29092,kafka-3:29092
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      SIGA_KAFKA_ASISTENCIAS_RETENTION_MS: "7776000000"
+      SIGA_KAFKA_ASISTENCIAS_DLT_RETENTION_MS: "7776000000"
+      SIGA_KAFKA_RENDIMIENTO_RETENTION_MS: "31536000000"
+      SIGA_KAFKA_RENDIMIENTO_DLT_RETENTION_MS: "31536000000"
+      SIGA_KAFKA_RETENTION_BYTES: "134217728"
     depends_on:
       kafka-1:
         condition: service_healthy
@@ -809,10 +837,12 @@ services:
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
     container_name: kafka-ui
+    restart: unless-stopped
     ports:
       - "8096:8080"
     environment:
       SERVER_PORT: 8080
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m -XX:MaxMetaspaceSize=192m"
       KAFKA_CLUSTERS_0_NAME: siga-cluster
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1:29092,kafka-2:29092,kafka-3:29092
       KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper-1:2181

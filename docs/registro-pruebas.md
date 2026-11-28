@@ -1255,3 +1255,29 @@ datos y Azure AD.
   4. Sube `performance-allure-<sha>`; `allure-report` lo descarga con el patrón existente y lo publica en Pages.
 - **Criterios:** broker 20 000 mensajes de 512 B, 0 errores, ≥1000 rec/s y offsets ≥20 000; consumidor 300 eventos, lag 0 en <120 s, 300 filas en proyecciones, 300 en eventos procesados y 0 alertas.
 - **Resultado:** `OK` en el run [44105174173](https://github.com/COdelValle/SIGA-Project/actions/runs/44105174173). El job `performance` terminó en ~2 min; broker `20000` records, `5733.945` rec/s, `20000` offsets y 0 errores; consumidor lag 0 en `5.396` s, `300` proyecciones, `300` eventos procesados y 0 alertas. Pages quedó con 1368 tests (1357 passed) e incluye `Kafka - Alto flujo` con `kafka broker throughput` y `kafka consumer throughput` en `passed`.
+
+### PR-20261128-01 — DLT, retención diferenciada y recuperación del arranque Docker
+
+- **Fecha:** 2026-11-28.
+- **Rama:** `dev`.
+- **Alcance:** cerrar el feedback de DLT, políticas de retención, consumer groups y parámetros de administración de topics.
+- **Cambios:**
+  1. `ms-reportes` publica errores permanentes y transitorios agotados en `<topic>.DLT` con `DeadLetterPublishingRecoverer`, `FixedBackOff(1000L, 2L)` y `setCommitRecovered(true)`.
+  2. `TopicProvisioningConfig` declara cuatro topics: asistencias/DLT con 90 días y rendimiento/DLT con 365 días; 3 particiones, RF 3, `min.insync.replicas=2`, `cleanup.policy=delete` y 128 MiB por partición.
+  3. Productores con `acks=all` e idempotencia; consumidor con `AckMode.RECORD`, `max.poll.records=100`, sesión de 45 s y `CooperativeStickyAssignor`.
+  4. Se actualizaron Compose local/AWS, checks CI y documentación; se agregaron fichas de `ms-reportes` y `ms-kafka-admin`.
+- **Verificación automática:** `mvn package` del reactor backend con la exclusión de `*ApplicationTests` y `AdminControllerSecurityTest`: `BUILD SUCCESS`; 18 tests en `ms-reportes` (1 omitido por Testcontainers sin acceso al daemon) y 3 en `ms-kafka-admin`. `kafka-error-policy.mjs` y `kafka-topic-policy.mjs` en `OK`; `docker compose config` local y AWS en `OK`.
+- **Verificación manual DLT:** evento sin `idEstudiante` en `siga.academico.asistencias`; se publicó en `siga.academico.asistencias.DLT` con key `10`, payload original y headers `kafka_dlt-*`; el offset del grupo `siga-reportes-asistencias` avanzó y no se creó proyección ni evento procesado. Un JSON malformado también llegó al DLT con `DeserializationException` y el dato original en base64, con offset avanzado y lag 0.
+- **Incidencia de arranque:** al reiniciar ZooKeeper y Kafka juntos, el broker falló con `NodeExists` por el nodo efímero `/brokers/ids/1` de la sesión anterior. Se agregó `restart: unless-stopped` a los brokers locales y una espera de 20 s en el entrypoint de `kafka-1` para que ZooKeeper expire la sesión previa. El arranque en frío quedó determinista y el stack healthy.
+
+### PR-20261128-02 — Recuperación de Docker Desktop y límites de memoria
+
+- **Fecha:** 2026-11-28.
+- **Síntoma:** `docker compose ps` y `docker info` quedaron colgados; la API respondió `500 Internal Server Error` y los logs mostraron `dial 192.168.65.7:2376: no route to host`. Los logs de Docker Desktop también registraron una ráfaga de `GET /containers/*/stats`.
+- **Causa probable:** el backend WSL de Docker Desktop se cayó por presión de memoria al ejecutar builds y el stack completo con 35+ contenedores; `ms-notificaciones` había terminado antes con exit 137.
+- **Acciones:**
+  1. Se reinició el backend con `wsl --terminate docker-desktop` y se relanzó Docker Desktop.
+  2. `docker-compose.yml` local ahora limita las JVM con `JAVA_TOOL_OPTIONS=-Xms64m -Xmx256m -XX:MaxMetaspaceSize=192m`, Kafka con `KAFKA_HEAP_OPTS=-Xms256m -Xmx512m` y ZooKeeper con `-Xms128m -Xmx256m`.
+  3. Se agregó `restart: unless-stopped` a ZooKeeper, `ms-kafka-admin` y `kafka-ui`.
+  4. Se documentó el diagnóstico en `docs/testing-login.md` §4.1.
+- **Resultado:** Docker `Server=29.9.3`, sin eventos `die`/`oom`/`restart` durante la validación; los 35 contenedores del stack SIGA quedaron arriba y los health de `ms-reportes`, `ms-kafka-admin`, `kafka-ui` y `bff-web` respondieron 200. Los consumer groups quedaron con lag 0.

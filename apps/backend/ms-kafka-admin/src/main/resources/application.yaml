@@ -8,3 +8,15 @@ spring:
 
 server:
   port: 8095
+
+siga:
+  kafka:
+    asistencias:
+      retention-ms: ${SIGA_KAFKA_ASISTENCIAS_RETENTION_MS:7776000000}
+    asistencias-dlt:
+      retention-ms: ${SIGA_KAFKA_ASISTENCIAS_DLT_RETENTION_MS:7776000000}
+    rendimiento:
+      retention-ms: ${SIGA_KAFKA_RENDIMIENTO_RETENTION_MS:31536000000}
+    rendimiento-dlt:
+      retention-ms: ${SIGA_KAFKA_RENDIMIENTO_DLT_RETENTION_MS:31536000000}
+    retention-bytes: ${SIGA_KAFKA_RETENTION_BYTES:134217728}

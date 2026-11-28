@@ -4,6 +4,7 @@ import cl.siga.coreshare.dto.kafka.EventoAsistenciaKafka;
 import cl.siga.coreshare.dto.kafka.EventoRendimientoKafka;
 import cl.siga.coreshare.dto.notificaciones.NivelRiesgo;
 import cl.siga.coreshare.dto.notificaciones.TipoRiesgo;
+import cl.siga.coreshare.mensajeria.EventoInvalidoException;
 import cl.siga.msreportes.model.entity.*;
 import cl.siga.msreportes.repository.*;
 import cl.siga.msreportes.mensajeria.PublicadorAlertaRiesgo;
@@ -169,7 +170,7 @@ public class ReporteProcesamientoService {
 
     private <T> T validar(T evento) {
         if (evento == null) {
-            throw new IllegalArgumentException("El payload Kafka no puede ser nulo.");
+            throw new EventoInvalidoException("El payload Kafka no puede ser nulo.");
         }
         var errores = validator.validate(evento);
         if (!errores.isEmpty()) {
@@ -179,7 +180,7 @@ public class ReporteProcesamientoService {
                 .sorted()
                 .reduce((a, b) -> a + ", " + b)
                 .orElse("payload inválido");
-            throw new IllegalArgumentException("Payload Kafka inválido: " + detalle);
+            throw new EventoInvalidoException("Payload Kafka inválido: " + detalle);
         }
         return evento;
     }

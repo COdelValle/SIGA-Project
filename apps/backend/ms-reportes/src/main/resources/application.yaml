@@ -23,20 +23,20 @@ spring:
     baseline-version: 0
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
-    consumer:
-      enable-auto-commit: false
-      auto-offset-reset: earliest
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
       properties:
-        spring.json.trusted.packages: cl.siga.coreshare.dto.kafka
-        spring.json.use.type.headers: false
-    listener:
-      ack-mode: record
-      missing-topics-fatal: false
+        enable.idempotence: true
+        spring.json.add.type.headers: false
   config:
     import: "optional:classpath:common-properties.yaml"
 
 siga:
+  kafka:
+    consumer:
+      concurrency: ${SIGA_KAFKA_CONSUMER_CONCURRENCY:1}
   notificaciones:
     outbox:
       enabled: true

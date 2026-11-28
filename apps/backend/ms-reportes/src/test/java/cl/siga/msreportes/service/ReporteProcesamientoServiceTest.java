@@ -9,6 +9,7 @@ import cl.siga.coreshare.dto.asistencia.enums.State;
 import cl.siga.coreshare.dto.kafka.EventoAsistenciaKafka;
 import cl.siga.coreshare.dto.kafka.EventoRendimientoKafka;
 import cl.siga.coreshare.dto.notificaciones.NivelRiesgo;
+import cl.siga.coreshare.mensajeria.EventoInvalidoException;
 import cl.siga.msreportes.model.entity.AlertaRiesgo;
 import cl.siga.msreportes.model.entity.EventoReporteProcesado;
 import cl.siga.msreportes.model.entity.ProyeccionAsistencia;
@@ -52,7 +53,7 @@ class ReporteProcesamientoServiceTest {
 
         assertThatThrownBy(() -> service.procesarAsistencia(
             new ConsumerRecord<>("siga.academico.asistencias", 0, 1L, "10", invalido)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(EventoInvalidoException.class)
             .hasMessageContaining("Payload Kafka inválido");
     }
 
