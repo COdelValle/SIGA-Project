@@ -51,6 +51,6 @@ public class ReporteConsultaService {
     private static IndicadorRendimientoDTO toDto(ProyeccionRendimiento p) {
         return new IndicadorRendimientoDTO(p.getIdEstudiante(), p.getIdEvaluacion(), p.getIdCursoAsignatura(),
             p.getPuntaje(), p.getPromedio(), p.getEvaluacionesInsuficientes(), p.getNivelRiesgo(),
-            p.getActualizadoEn());
+            p.getActualizadoEn(), null);
     }
 }

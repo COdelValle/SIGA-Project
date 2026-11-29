@@ -11,6 +11,7 @@ public record IndicadorRendimientoDTO(
     Double promedio,
     long evaluacionesInsuficientes,
     NivelRiesgo nivelRiesgo,
-    LocalDateTime actualizadoEn
+    LocalDateTime actualizadoEn,
+    String nombreEvaluacion
 ) {
 }
