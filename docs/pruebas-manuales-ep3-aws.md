@@ -120,7 +120,9 @@ Guardar la salida sin datos personales. En Kafka UI, no dejar mensajes de produc
 5. Probar los endpoints de lectura del administrador para topics, brokers, grupos, offsets, lag y salud de particiones con el JWT de prueba autorizado. Confirmar `401/403` para llamadas sin permisos y respuesta correcta con rol/scope permitido.
 6. Repetir con eventos de asistencia y rendimiento. No afirmar flujo “en tiempo real” a partir de una prueba unitaria: guardar marcas de tiempo de publicación, consumo y consulta.
 
-Las operaciones de actualización/eliminación de asistencia y eliminación de notas deben figurar como **brecha conocida** hasta que el código publique esos cambios y la proyección los procese; no marcar consistencia completa de proyecciones para esos casos.
+Las operaciones de actualización/eliminación de asistencia y eliminación de notas ya publican eventos (`CREADA`, `ACTUALIZADA`, `ELIMINADA`) a través del outbox Kafka de cada servicio. La proyección de asistencia se recalcula con el último registro activo y la de rendimiento recalcula el promedio simple y las evaluaciones insuficientes del estudiante/curso. Verificar el flujo creando, editando y eliminando un registro de prueba.
+
+Para reconstruir datos históricos que no pasaron por Kafka (seeds), ejecutar en AWS `tools/backfill-reportes-aws.sh` con `ms-reportes` detenido. El script respalda `siga_reportes_db`, elimina las proyecciones derivadas y las reconstruye desde `siga_asistencias_db`, `siga_notas_db` y `siga_evaluaciones_db`. Solo incluye evaluaciones activas.
 
 **Smoke AWS 2026-11-16:** el evento sintético de asistencia se consumió y apareció en la proyección con lag 0. El de rendimiento falló en `dc98259` por campos NOT NULL sin inicializar; tras el fix de `df32827`, una nueva publicación (`e3-smoke-r-20261116-02`) persistió la proyección con lag 0. Detalle en [`evidencias/E3-PRES-20261116-01/README.md`](evidencias/E3-PRES-20261116-01/README.md).
 

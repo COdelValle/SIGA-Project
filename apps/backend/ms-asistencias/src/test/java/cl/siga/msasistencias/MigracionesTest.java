@@ -45,6 +45,10 @@ class MigracionesTest {
             assertTrue(seed.next());
             assertTrue(seed.getInt(1) >= 2, "deberia haber asistencias de seed");
 
+            var outbox = statement.executeQuery("SELECT COUNT(*) FROM kafka_event_outbox");
+            assertTrue(outbox.next());
+            assertTrue(outbox.getInt(1) >= 0, "deberia existir la tabla del outbox Kafka");
+
             // Fecha fuera del rango del seed (03-08 a 02-10-2026) para probar el unique.
             statement.executeUpdate(
                     "INSERT INTO asistencias (id_estudiante, id_curso_asignatura, fecha, estado, justificacion) "

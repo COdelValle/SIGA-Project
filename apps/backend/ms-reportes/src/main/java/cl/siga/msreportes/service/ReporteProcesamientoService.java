@@ -1,5 +1,6 @@
 package cl.siga.msreportes.service;
 
+import cl.siga.coreshare.dto.kafka.AccionEvento;
 import cl.siga.coreshare.dto.kafka.EventoAsistenciaKafka;
 import cl.siga.coreshare.dto.kafka.EventoRendimientoKafka;
 import cl.siga.coreshare.dto.notificaciones.NivelRiesgo;
@@ -9,7 +10,9 @@ import cl.siga.msreportes.model.entity.*;
 import cl.siga.msreportes.repository.*;
 import cl.siga.msreportes.mensajeria.PublicadorAlertaRiesgo;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import lombok.extern.slf4j.Slf4j;
@@ -65,6 +68,20 @@ public class ReporteProcesamientoService {
             return;
         }
 
+        if (evento.accionEfectiva() == AccionEvento.ELIMINADA) {
+            asistenciaRepository.findByIdEstudianteAndIdCursoAsignatura(
+                    evento.idEstudiante(), evento.idCursoAsignatura())
+                .ifPresent(asistenciaRepository::delete);
+            registrarProcesado(record, evento.idEvento(), evento.timestamp(), evento.correlationId());
+            return;
+        }
+
+        if (evento.fecha() == null || evento.estado() == null
+                || evento.porcentajeInasistencia() == null) {
+            throw new EventoInvalidoException(
+                "Payload Kafka inválido: fecha, estado y porcentajeInasistencia son obligatorios.");
+        }
+
         ProyeccionAsistencia proyeccion = asistenciaRepository
             .findByIdEstudianteAndIdCursoAsignatura(
                 evento.idEstudiante(), evento.idCursoAsignatura())
@@ -100,52 +117,74 @@ public class ReporteProcesamientoService {
             return;
         }
 
+        if (evento.accionEfectiva() == AccionEvento.ELIMINADA) {
+            ProyeccionRendimiento existente = rendimientoRepository
+                .findByIdEstudianteAndIdEvaluacion(evento.idEstudiante(), evento.idEvaluacion())
+                .orElse(null);
+            if (existente != null) {
+                Long idCurso = evento.idCursoAsignatura() != null
+                    ? evento.idCursoAsignatura()
+                    : existente.getIdCursoAsignatura();
+                rendimientoRepository.delete(existente);
+                recalcularRendimientoDelCurso(evento.idEstudiante(), idCurso, null);
+            }
+            registrarProcesado(record, evento.idEvento(), evento.timestamp(), evento.correlationId());
+            return;
+        }
+
         ProyeccionRendimiento proyeccion = rendimientoRepository
             .findByIdEstudianteAndIdEvaluacion(evento.idEstudiante(), evento.idEvaluacion())
             .orElseGet(ProyeccionRendimiento::new);
         NivelRiesgo nivelAnterior = proyeccion.getNivelRiesgo();
-        NivelRiesgo nivelNuevo = nivelRendimiento(evento);
+        Long idCurso = evento.idCursoAsignatura() != null
+            ? evento.idCursoAsignatura()
+            : proyeccion.getIdCursoAsignatura();
         proyeccion.setIdEstudiante(evento.idEstudiante());
         proyeccion.setIdEvaluacion(evento.idEvaluacion());
-        proyeccion.setIdCursoAsignatura(evento.idCursoAsignatura());
+        proyeccion.setIdCursoAsignatura(idCurso);
         proyeccion.setIdNota(evento.idNota());
         proyeccion.setPuntaje(evento.puntaje());
-        proyeccion.setPromedio(evento.promedio());
-        proyeccion.setEvaluacionesInsuficientes(evento.evaluacionesInsuficientes());
-        proyeccion.setNivelRiesgo(nivelNuevo);
+        proyeccion.setNivelRiesgo(nivelRendimiento(
+            evento.promedio(), evento.puntaje(), evento.evaluacionesInsuficientes()));
         proyeccion.setIdEvento(evento.idEvento());
         proyeccion.setCorrelationId(evento.correlationId());
         proyeccion.setActualizadoEn(evento.timestamp());
         rendimientoRepository.save(proyeccion);
 
-        IndicadoresRendimiento indicadores = recalcularIndicadores(evento, proyeccion);
-        proyeccion.setPromedio(indicadores.promedio());
-        proyeccion.setEvaluacionesInsuficientes(indicadores.evaluacionesInsuficientes());
+        IndicadoresRendimiento indicadores = recalcularRendimientoDelCurso(
+            evento.idEstudiante(), idCurso, proyeccion);
+        NivelRiesgo nivelNuevo = nivelRendimiento(indicadores.promedio(), null,
+            indicadores.evaluacionesInsuficientes());
         EventoRendimientoKafka eventoCalculado = new EventoRendimientoKafka(
             evento.idNota(), evento.idEstudiante(), evento.idEvaluacion(),
-            evento.idCursoAsignatura(), evento.puntaje(), indicadores.promedio(),
+            idCurso, evento.puntaje(), indicadores.promedio(),
             indicadores.evaluacionesInsuficientes(), evento.timestamp(),
-            evento.idEvento(), evento.correlationId());
-        nivelNuevo = nivelRendimiento(eventoCalculado);
-        proyeccion.setNivelRiesgo(nivelNuevo);
-        rendimientoRepository.save(proyeccion);
+            evento.idEvento(), evento.correlationId(), evento.accionEfectiva());
         registrarAlertaRendimiento(eventoCalculado, nivelAnterior, nivelNuevo);
         registrarCambioEstado(evento.idEvento(), evento.correlationId(), evento.idEstudiante(),
-            evento.idCursoAsignatura(), nivelAnterior, nivelNuevo, "rendimiento");
+            idCurso, nivelAnterior, nivelNuevo, "rendimiento");
         registrarProcesado(record, evento.idEvento(), evento.timestamp(), evento.correlationId());
     }
 
-    private IndicadoresRendimiento recalcularIndicadores(
-            EventoRendimientoKafka evento,
-            ProyeccionRendimiento actual) {
-        if (evento.idCursoAsignatura() == null) {
-            return new IndicadoresRendimiento(evento.promedio(), evento.evaluacionesInsuficientes());
+    /**
+     * Recalcula el promedio simple y las evaluaciones insuficientes del
+     * estudiante/curso y los replica en todas las proyecciones del curso.
+     * Devuelve los indicadores finales para alertas/cambios de estado.
+     */
+    private IndicadoresRendimiento recalcularRendimientoDelCurso(
+            Long idEstudiante,
+            Long idCursoAsignatura,
+            ProyeccionRendimiento proyeccionActual) {
+        if (idEstudiante == null || idCursoAsignatura == null) {
+            return new IndicadoresRendimiento(null, 0);
         }
-        List<ProyeccionRendimiento> proyecciones =
+        List<ProyeccionRendimiento> proyecciones = new ArrayList<>(
             rendimientoRepository.findByIdEstudianteAndIdCursoAsignatura(
-                evento.idEstudiante(), evento.idCursoAsignatura());
-        if (proyecciones.isEmpty()) {
-            return new IndicadoresRendimiento(evento.promedio(), evento.evaluacionesInsuficientes());
+                idEstudiante, idCursoAsignatura));
+        if (proyeccionActual != null && proyecciones.stream().noneMatch(proyeccion ->
+                Objects.equals(proyeccion.getIdEstudiante(), proyeccionActual.getIdEstudiante())
+                    && Objects.equals(proyeccion.getIdEvaluacion(), proyeccionActual.getIdEvaluacion()))) {
+            proyecciones.add(proyeccionActual);
         }
         double suma = 0.0;
         long cantidad = 0;
@@ -159,10 +198,15 @@ public class ReporteProcesamientoService {
                 }
             }
         }
-        if (cantidad == 0) {
-            return new IndicadoresRendimiento(evento.promedio(), evento.evaluacionesInsuficientes());
+        Double promedio = cantidad == 0 ? null : suma / cantidad;
+        NivelRiesgo nivel = nivelRendimiento(promedio, null, insuficientes);
+        for (ProyeccionRendimiento proyeccion : proyecciones) {
+            proyeccion.setPromedio(promedio);
+            proyeccion.setEvaluacionesInsuficientes(insuficientes);
+            proyeccion.setNivelRiesgo(nivel);
+            rendimientoRepository.save(proyeccion);
         }
-        return new IndicadoresRendimiento(suma / cantidad, insuficientes);
+        return new IndicadoresRendimiento(promedio, insuficientes);
     }
 
     private record IndicadoresRendimiento(Double promedio, long evaluacionesInsuficientes) {
@@ -216,9 +260,10 @@ public class ReporteProcesamientoService {
         return NivelRiesgo.NORMAL;
     }
 
-    private NivelRiesgo nivelRendimiento(EventoRendimientoKafka evento) {
-        Double indicador = evento.promedio() == null ? evento.puntaje() : evento.promedio();
-        if (evento.evaluacionesInsuficientes() >= 2
+    private NivelRiesgo nivelRendimiento(
+            Double promedio, Double puntaje, long evaluacionesInsuficientes) {
+        Double indicador = promedio == null ? puntaje : promedio;
+        if (evaluacionesInsuficientes >= 2
                 || indicador != null && indicador < 4.0) {
             return NivelRiesgo.CRITICO;
         }

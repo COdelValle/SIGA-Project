@@ -15,9 +15,11 @@ import cl.siga.coreshare.exception.BusinessException;
 import cl.siga.coreshare.security.SecurityUtils;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -63,12 +65,24 @@ public class ReporteBffService {
             return List.of();
         }
         Map<Long, String> nombres = new HashMap<>();
+        Set<Long> evaluacionesActivas = new HashSet<>();
+        Set<Long> cursosCompletos = new HashSet<>();
         indicadores.stream()
             .map(IndicadorRendimientoDTO::idCursoAsignatura)
             .filter(Objects::nonNull)
             .distinct()
-            .forEach(idCurso -> cargarNombresEvaluaciones(idCurso, nombres));
+            .forEach(idCurso -> {
+                if (cargarEvaluaciones(idCurso, nombres, evaluacionesActivas)) {
+                    cursosCompletos.add(idCurso);
+                }
+            });
         return indicadores.stream()
+            .filter(indicador -> {
+                Long idCurso = indicador.idCursoAsignatura();
+                return idCurso == null
+                    || !cursosCompletos.contains(idCurso)
+                    || evaluacionesActivas.contains(indicador.idEvaluacion());
+            })
             .map(indicador -> new IndicadorRendimientoDTO(
                 indicador.idEstudiante(),
                 indicador.idEvaluacion(),
@@ -82,17 +96,31 @@ public class ReporteBffService {
             .toList();
     }
 
-    private void cargarNombresEvaluaciones(Long idCursoAsignatura, Map<Long, String> nombres) {
+    /**
+     * Carga las evaluaciones activas del curso. Si la consulta falla no se
+     * filtra nada para no ocultar datos por un error transitorio.
+     *
+     * @return true si la consulta fue exitosa y el curso se puede filtrar.
+     */
+    private boolean cargarEvaluaciones(
+            Long idCursoAsignatura,
+            Map<Long, String> nombres,
+            Set<Long> evaluacionesActivas) {
         try {
             PageResponseDTO<EvaluacionResponseDTO> pagina =
                 evaluacionClient.searchEvaluacionesByAsignatura(idCursoAsignatura, PAGE_SIZE);
-            if (pagina != null && pagina.content() != null) {
-                pagina.content().forEach(
-                    evaluacion -> nombres.putIfAbsent(evaluacion.id(), evaluacion.nombre()));
+            if (pagina == null || pagina.content() == null) {
+                return false;
             }
+            pagina.content().forEach(evaluacion -> {
+                nombres.putIfAbsent(evaluacion.id(), evaluacion.nombre());
+                evaluacionesActivas.add(evaluacion.id());
+            });
+            return true;
         } catch (RuntimeException error) {
-            log.warn("No se pudieron obtener los nombres de evaluaciones del curso {}: {}",
+            log.warn("No se pudieron obtener las evaluaciones del curso {}: {}",
                 idCursoAsignatura, error.getMessage());
+            return false;
         }
     }
 

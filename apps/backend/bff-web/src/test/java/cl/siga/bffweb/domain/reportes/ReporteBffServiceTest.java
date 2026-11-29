@@ -99,6 +99,39 @@ class ReporteBffServiceTest {
     }
 
     @Test
+    void rendimientoOcultaEvaluacionesInactivas() {
+        autenticar("oid-apoderado", "APODERADO", "SCOPE_notas:read");
+        when(estudianteClient.getEstudianteById(41L))
+            .thenReturn(new cl.siga.coreshare.dto.estudiante.EstudianteResponseDTO(
+                41L, "oid-estudiante", "11111111-1", "Ana", null, "Pérez",
+                null, null, List.of(), "ACTIVO", 8L));
+        when(apoderadoClient.getApoderadoByIdUsuario("oid-apoderado"))
+            .thenReturn(new ApoderadoResponseDTO(3L, "oid-apoderado", "Luis", null,
+                "Pérez", null, "22222222-2", List.of(), List.of(
+                    new cl.siga.coreshare.dto.apoderado.parentesco.ParentescoEstudianteDTO(
+                        41L, cl.siga.coreshare.dto.apoderado.parentesco.enums.Parentesco.MADRE_PADRE)), true));
+        IndicadorRendimientoDTO activa = new IndicadorRendimientoDTO(
+            41L, 12L, 8L, 3.5, 3.5, 2, NivelRiesgo.CRITICO,
+            LocalDateTime.of(2026, 11, 9, 22, 0), null);
+        IndicadorRendimientoDTO inactiva = new IndicadorRendimientoDTO(
+            41L, 99L, 8L, 5.0, 5.0, 0, NivelRiesgo.NORMAL,
+            LocalDateTime.of(2026, 11, 9, 22, 0), null);
+        when(reporteClient.buscarRendimiento(41L, 8L, null, null))
+            .thenReturn(List.of(activa, inactiva));
+        when(evaluacionClient.searchEvaluacionesByAsignatura(8L, 500))
+            .thenReturn(new PageResponseDTO<>(
+                List.of(new EvaluacionResponseDTO(
+                    12L, "Prueba de unidad", TipoEvaluacion.SUMATIVA, 30.0, 8L, true)),
+                1, 1, 500, 0, true, true, false));
+
+        var resultado = service.buscarRendimiento(41L, 8L, null, null);
+
+        assertThat(resultado).hasSize(1);
+        assertThat(resultado.get(0).idEvaluacion()).isEqualTo(12L);
+        assertThat(resultado.get(0).nombreEvaluacion()).isEqualTo("Prueba de unidad");
+    }
+
+    @Test
     void rendimientoSeMantieneCuandoNoSePuedenResolverNombresDeEvaluacion() {
         autenticar("oid-apoderado", "APODERADO", "SCOPE_notas:read");
         when(estudianteClient.getEstudianteById(41L))

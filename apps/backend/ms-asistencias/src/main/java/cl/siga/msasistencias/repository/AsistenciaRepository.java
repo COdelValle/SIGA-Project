@@ -13,6 +13,9 @@ public interface AsistenciaRepository extends JpaRepository<Asistencia, Long>, J
 
     Optional<Asistencia> findByIdAndActiveTrue(Long id);
 
+    Optional<Asistencia> findFirstByIdEstudianteAndIdCursoAsignaturaAndActiveTrueOrderByFechaDescIdDesc(
+            Long idEstudiante, Long idCursoAsignatura);
+
     boolean existsByIdEstudianteAndIdCursoAsignaturaAndFecha(Long idEstudiante, Long idCursoAsignatura, LocalDate fecha);
 
     // Conteo de faltas (AUSENTE) del estudiante en la dictación durante un rango de fechas.

@@ -2,6 +2,9 @@ server:
   port: 8089
 
 siga:
+  kafka:
+    outbox:
+      enabled: true
   notificaciones:
     outbox:
       enabled: true

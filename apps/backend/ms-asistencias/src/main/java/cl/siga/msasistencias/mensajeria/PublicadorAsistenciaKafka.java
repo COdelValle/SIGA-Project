@@ -1,35 +1,35 @@
 package cl.siga.msasistencias.mensajeria;
 
 import cl.siga.coreshare.dto.asistencia.AsistenciaResponseDTO;
+import cl.siga.coreshare.dto.kafka.AccionEvento;
 import cl.siga.coreshare.dto.kafka.EventoAsistenciaKafka;
 import cl.siga.coreshare.mensajeria.NombresKafka;
+import cl.siga.coreshare.mensajeria.kafka.KafkaEventOutbox;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Publica la representación académica de una asistencia.
- * Kafka es una proyección adicional: una falla de publicación no debe fallar
- * la operación CRUD ni el outbox RabbitMQ.
+ * Registra snapshots de asistencia en el outbox de Kafka dentro de la
+ * transacción de dominio. El dispatcher compartido los envía a ms-reportes.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class PublicadorAsistenciaKafka {
 
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final KafkaEventOutbox outbox;
 
     public void publicar(
             AsistenciaResponseDTO asistencia,
             double porcentajeInasistencia,
             long totalRegistros,
-            long totalInasistencias) {
+            long totalInasistencias,
+            AccionEvento accion) {
         String idEvento = UUID.randomUUID().toString();
-        String correlationId = correlationId();
         EventoAsistenciaKafka evento = new EventoAsistenciaKafka(
             asistencia.id(),
             asistencia.idEstudiante(),
@@ -42,24 +42,37 @@ public class PublicadorAsistenciaKafka {
             totalInasistencias,
             LocalDateTime.now(),
             idEvento,
-            correlationId);
+            correlationId(),
+            accion);
+        outbox.registrar(idEvento, NombresKafka.TOPIC_ASISTENCIAS,
+            String.valueOf(asistencia.idEstudiante()), evento);
+    }
 
-        try {
-            kafkaTemplate.send(NombresKafka.TOPIC_ASISTENCIAS,
-                String.valueOf(asistencia.idEstudiante()), evento)
-                .whenComplete((resultado, error) -> {
-                    if (error != null) {
-                        log.warn("No se pudo publicar asistencia en Kafka idEvento={} correlationId={}: {}",
-                            idEvento, correlationId, error.getMessage());
-                    } else {
-                        log.info("Asistencia publicada en Kafka topic={} idEvento={} correlationId={}",
-                            NombresKafka.TOPIC_ASISTENCIAS, idEvento, correlationId);
-                    }
-                });
-        } catch (RuntimeException error) {
-            log.warn("Error al iniciar publicación de asistencia en Kafka idEvento={} correlationId={}: {}",
-                idEvento, correlationId, error.getMessage());
-        }
+    /**
+     * La última asistencia del estudiante/curso fue eliminada y ya no quedan
+     * registros activos: se retira el snapshot del reporte.
+     */
+    public void publicarEliminada(
+            Long idEstudiante,
+            Long idCursoAsignatura,
+            Long idAsistencia) {
+        String idEvento = UUID.randomUUID().toString();
+        EventoAsistenciaKafka evento = new EventoAsistenciaKafka(
+            idAsistencia,
+            idEstudiante,
+            idCursoAsignatura,
+            null,
+            null,
+            null,
+            null,
+            0,
+            0,
+            LocalDateTime.now(),
+            idEvento,
+            correlationId(),
+            AccionEvento.ELIMINADA);
+        outbox.registrar(idEvento, NombresKafka.TOPIC_ASISTENCIAS,
+            String.valueOf(idEstudiante), evento);
     }
 
     private String correlationId() {

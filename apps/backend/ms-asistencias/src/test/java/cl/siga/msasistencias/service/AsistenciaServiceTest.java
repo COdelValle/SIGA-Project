@@ -26,6 +26,7 @@ import cl.siga.coreshare.dto.asistencia.AsistenciaResponseDTO;
 import cl.siga.coreshare.dto.asistencia.RegistrarAsistenciaRequestDTO;
 import cl.siga.coreshare.dto.asistencia.enums.Justificacion;
 import cl.siga.coreshare.dto.asistencia.enums.State;
+import cl.siga.coreshare.dto.kafka.AccionEvento;
 import cl.siga.coreshare.exception.BusinessException;
 import cl.siga.coreshare.exception.ResourceNotFoundException;
 import cl.siga.msasistencias.client.AsignaturaClient;
@@ -48,16 +49,20 @@ class AsistenciaServiceTest {
         repository, new AsistenciaMapperImpl(), estudianteClient, asignaturaClient, publicador, publicadorKafka);
 
     private final LocalDate fecha = LocalDate.of(2026, 10, 1);
+    private Asistencia ultimaActiva;
 
     @BeforeEach
     void existenciasOk() {
         when(estudianteClient.existsById(1L)).thenReturn(true);
         when(asignaturaClient.existsById(5L)).thenReturn(true);
+        when(repository.findFirstByIdEstudianteAndIdCursoAsignaturaAndActiveTrueOrderByFechaDescIdDesc(
+            any(), any())).thenAnswer(invocacion -> Optional.ofNullable(ultimaActiva));
         when(repository.save(any(Asistencia.class))).thenAnswer(invocacion -> {
             Asistencia asistencia = invocacion.getArgument(0);
             if (asistencia.getId() == null) {
                 asistencia.setId(100L);
             }
+            ultimaActiva = Boolean.TRUE.equals(asistencia.getActive()) ? asistencia : null;
             return asistencia;
         });
         // Por defecto el mes parte sin inasistencia (salvo los tests que lo cambian).
@@ -185,7 +190,8 @@ class AsistenciaServiceTest {
                 org.mockito.ArgumentMatchers.anyBoolean());
         org.mockito.Mockito.verify(publicadorKafka).publicar(
             any(AsistenciaResponseDTO.class), org.mockito.ArgumentMatchers.anyDouble(),
-            org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(0L));
+            org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(AccionEvento.CREADA));
     }
 
     @Test
@@ -204,7 +210,8 @@ class AsistenciaServiceTest {
             org.mockito.ArgumentMatchers.eq(false));
         org.mockito.Mockito.verify(publicadorKafka).publicar(
             any(AsistenciaResponseDTO.class), org.mockito.ArgumentMatchers.eq(20.0),
-            org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.eq(2L));
+            org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.eq(2L),
+            org.mockito.ArgumentMatchers.eq(AccionEvento.CREADA));
     }
 
     @Test
