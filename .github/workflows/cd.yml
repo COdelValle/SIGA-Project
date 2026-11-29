@@ -199,7 +199,7 @@ jobs:
         run: >-
           node tools/ci/allure-command.mjs --name "kafka error policy"
           --layer infra --epic Kafka --feature "Kafka - Infraestructura"
-          --story "Log y descarte sin DLQ" --tag kafka --owner qa
+          --story "2 reintentos + DLT (.DLT)" --tag kafka --owner qa
           --dir tools/infra/allure-results --
           node tools/ci/kafka-error-policy.mjs
 
@@ -207,7 +207,7 @@ jobs:
         run: >-
           node tools/ci/allure-command.mjs --name "kafka topic provisioning"
           --layer infra --epic Kafka --feature "Kafka - Infraestructura"
-          --story "3 particiones, RF 3, min ISR 2, retencion 7d/128MiB"
+          --story "3 particiones, RF 3, min ISR 2, retencion 90d/365d + DLT"
           --tag kafka --owner qa
           --dir tools/infra/allure-results --
           node tools/ci/kafka-topic-policy.mjs

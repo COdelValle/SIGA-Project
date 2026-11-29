@@ -118,6 +118,35 @@ docker compose up -d --build
 docker compose ps
 ```
 
+### 4.1 Si Docker Desktop no responde
+
+Síntomas típicos:
+
+- `docker compose ps` se queda colgado.
+- `docker` responde `500 Internal Server Error`.
+- Los logs de Docker Desktop muestran `dialing 192.168.65.7:2376: no route to host`.
+
+El backend WSL de Docker Desktop se cayó o quedó sin memoria. Pasos:
+
+1. Cierra la vista de contenedores/estadísticas de Docker Desktop.
+2. Reinicia Docker Desktop desde su menú o con:
+
+   ```powershell
+   wsl --terminate docker-desktop
+   Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"
+   ```
+
+3. Espera a que `docker info` responda y vuelve a levantar el stack:
+
+   ```bash
+   docker compose up -d
+   docker compose ps
+   ```
+
+4. No uses `docker compose down -v`: borra los volúmenes de MariaDB, RabbitMQ y Kafka.
+
+El Compose local acota el heap de cada JVM (`JAVA_TOOL_OPTIONS=-Xms64m -Xmx256m -XX:MaxMetaspaceSize=192m`), Kafka a 512 MiB y ZooKeeper a 256 MiB. Si el host tiene 16 GB, Docker Desktop debería tener al menos 8 GB; si hay otro proyecto grande levantado, deténlo mientras se ejecutan builds o pruebas pesadas.
+
 Servicios esperados:
 
 | Servicio | Puerto host | Descripcion |

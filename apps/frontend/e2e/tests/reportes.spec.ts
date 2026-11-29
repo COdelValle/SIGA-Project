@@ -22,6 +22,8 @@ for (const { rol, home, portal } of [
     await expect(page.getByRole('heading', { name: 'Reportes académicos' })).toBeVisible();
     await expect(page.getByText('8vo Básico A · Matemática').first()).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Ana Pérez' }).first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Prueba de unidad' })).toBeVisible();
+    await expect(page.getByText('#12')).toHaveCount(0);
     await expect(page.getByText('Actualización automática cada 15 s')).toBeVisible();
     await expect(page.getByText(/Última actualización:/)).toBeVisible();
   });

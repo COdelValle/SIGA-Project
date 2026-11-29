@@ -1,107 +1,169 @@
-# Como usar en Consola
+# Cómo usar en consola
 
-no requiere JWT, puesto No son endpoints de MicroServicio.
+No requiere JWT: son comandos de consola dentro del contenedor `kafka-1`, no endpoints del microservicio.
 
-## Administración de TOPICS
+## Administración de topics
 
----
+**Crear un topic**
 
-**Crear Topic**
-- ``./kafka-admin.sh create topic-event 3 3``
+```bash
+./kafka-admin.sh create siga.academico.asistencias 3 3
+```
 
-EJEMPLO:
-- Topic: asistencia-eventos.
+- Topic: `siga.academico.asistencias`.
 - Particiones: 3.
 - Factor de replicación: 3.
 
----
+**Listar topics**
 
-**Listar Topics**
-- ``./kafka-admin.sh list``
+```bash
+./kafka-admin.sh list
+```
 
----
+Deben aparecer los cuatro topics de negocio:
 
-**Describir Topic**
-- ``./kafka-admin.sh describe asistencia-eventos``
+- `siga.academico.asistencias`
+- `siga.academico.asistencias.DLT`
+- `siga.academico.rendimiento`
+- `siga.academico.rendimiento.DLT`
 
-Ejemplo de objetos:
+**Describir un topic**
 
-| Objeto        | Descripción |
-|-----------------|--------------------------------|
-| Partition	   | Número de partición |
-| Leader	      |Broker que lidera la partición|
-| Replicas	    |Brokers que almacenan la réplica|
-| Isr	Réplicas | sincronizadas|
+```bash
+./kafka-admin.sh describe siga.academico.asistencias
+./kafka-admin.sh describe siga.academico.asistencias.DLT
+```
 
----
+| Objeto | Descripción |
+|---|---|
+| Partition | Número de partición |
+| Leader | Broker que lidera la partición |
+| Replicas | Brokers que almacenan la réplica |
+| Isr | Réplicas sincronizadas |
 
-## Topics - Políticas de retención
+## Políticas de retención
 
-### Ejemplos:
+La política vigente se declara en `TopicProvisioningConfig`:
 
-**Tiempo retención - límite de almacenamiento**
+| Topic | Retención | `cleanup.policy` | Bytes por partición |
+|---|---:|---|---:|
+| `siga.academico.asistencias` | 90 días | `delete` | 128 MiB |
+| `siga.academico.asistencias.DLT` | 90 días | `delete` | 128 MiB |
+| `siga.academico.rendimiento` | 365 días | `delete` | 128 MiB |
+| `siga.academico.rendimiento.DLT` | 365 días | `delete` | 128 MiB |
 
-7 Días de retención
-- ``./kafka-admin.sh retention asistencia-eventos 604800000``
+**Cambiar retención por tiempo**
 
-limite de almacenamiento
-- ``./kafka-admin.sh retention asistencia-eventos 604800000 1073741824``
+```bash
+./kafka-admin.sh retention siga.academico.asistencias 7776000000
+```
 
-**Consulta a configs del Topic**
-- ``./kafka-admin.sh config asistencia-eventos``
+**Cambiar retención por tiempo y tamaño**
 
----
+```bash
+./kafka-admin.sh retention siga.academico.asistencias 7776000000 134217728
+```
 
-## Configs de Brokers
+**Consultar configuración**
 
-base
-- ``./kafka-admin.sh brokers``
+```bash
+./kafka-admin.sh config siga.academico.asistencias
+./kafka-admin.sh config siga.academico.asistencias.DLT
+```
 
-**Consultar brokers disponibles**
-- ``docker exec kafka-1 kafka-topics
-  --bootstrap-server kafka-1:29092,kafka-2:29092,kafka-3:29092
-  --describe``
+## Configuración de brokers
 
----
+```bash
+./kafka-admin.sh brokers
+```
 
-## Consumer Groups
+Consulta directa de todos los topics:
 
-**Listar los consumer Groups**
-- ``./kafka-admin.sh groups``
+```bash
+docker exec kafka-1 kafka-topics \
+  --bootstrap-server kafka-1:29092,kafka-2:29092,kafka-3:29092 \
+  --describe
+```
 
-**Inspección específica de un consumer**
-- ``./kafka-admin.sh group asistencia-consumer-group``
+## Consumer groups
 
----
+**Listar grupos**
+
+```bash
+./kafka-admin.sh groups
+```
+
+**Inspeccionar un grupo**
+
+```bash
+./kafka-admin.sh group siga-reportes-asistencias
+./kafka-admin.sh group siga-reportes-rendimiento
+```
+
 ### Offsets
 
-**Consulta de offset más antigüo disponible**
-- ``./kafka-admin.sh offsets asistencia-eventos earliest``
+**Offset más antiguo disponible**
 
-**Consulta del más reciente**
-- ``./kafka-admin.sh offsets asistencia-eventos latest``
+```bash
+./kafka-admin.sh offsets siga.academico.asistencias earliest
+```
 
----
+**Último offset**
 
-### Lags
+```bash
+./kafka-admin.sh offsets siga.academico.asistencias latest
+```
 
-**Consultar Lags**
-- ``./kafka-admin.sh lag``
+**Offsets del DLT**
 
-**Consultar el Lag específico de un grupo**
-- ``./kafka-admin.sh lag asistencia-consumer-group``
+```bash
+./kafka-admin.sh offsets siga.academico.asistencias.DLT earliest
+```
 
-Se incluye:
+### Lag
+
+**Consultar todos los grupos**
+
+```bash
+./kafka-admin.sh lag
+```
+
+**Consultar un grupo específico**
+
+```bash
+./kafka-admin.sh lag siga-reportes-asistencias
+```
+
 | Objeto | Respuesta |
-|-|-|
-| CURRENT-OFFSET | Último offset confirmado por el consumidor|
-| LOG-END-OFFSET| Último offset disponible en el broker|
-| LAG| Diferencia entre ambos|
+|---|---|
+| CURRENT-OFFSET | Último offset confirmado por el consumidor |
+| LOG-END-OFFSET | Último offset disponible en el broker |
+| LAG | Diferencia entre ambos |
 
-**Interpetación**
+Interpretación:
 
 - **LAG = 0:** el consumidor está al día.
 - **LAG > 0:** existen mensajes pendientes de consumir.
 - **LAG creciente:** puede existir un consumidor lento, detenido o con capacidad insuficiente.
 
-.
+## Inspeccionar mensajes del DLT
+
+```bash
+docker exec kafka-1 kafka-console-consumer \
+  --bootstrap-server kafka-1:29092 \
+  --topic siga.academico.asistencias.DLT \
+  --from-beginning --max-messages 1 \
+  --property print.key=true \
+  --property print.headers=true
+```
+
+Los headers `kafka_dlt-original-topic`, `kafka_dlt-original-partition`,
+`kafka_dlt-original-offset` y `kafka_dlt-exception-*` identifican el registro original y
+la causa. Para un fallo de deserialización, el valor puede ser nulo o conservarse como
+bytes/base64 y el dato/causa original queda en los headers de excepción.
+
+## Guía completa en Kafka UI
+
+La recorrida paso a paso de dashboard, brokers, topics, mensajes, consumer groups,
+settings, estadísticas y DLT está en
+[`../docs/pruebas-manuales-kafka-ui.md`](../docs/pruebas-manuales-kafka-ui.md).

@@ -1,31 +1,32 @@
 package cl.siga.msnotas.mensajeria;
 
 import cl.siga.coreshare.dto.evaluaciones.EvaluacionResponseDTO;
+import cl.siga.coreshare.dto.kafka.AccionEvento;
 import cl.siga.coreshare.dto.kafka.EventoRendimientoKafka;
 import cl.siga.coreshare.dto.notas.NotaResponseDTO;
 import cl.siga.coreshare.mensajeria.NombresKafka;
+import cl.siga.coreshare.mensajeria.kafka.KafkaEventOutbox;
 import cl.siga.msnotas.client.EvaluacionClient;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Publica cambios de notas para que ms-reportes recalcule el rendimiento.
- * La publicación es independiente del productor RabbitMQ existente.
+ * Registra cambios de notas en el outbox de Kafka dentro de la transacción de
+ * dominio. El dispatcher compartido los envía a ms-reportes con reintentos.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class PublicadorNotaKafka {
 
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final KafkaEventOutbox outbox;
     private final EvaluacionClient evaluacionClient;
 
-    public void publicar(NotaResponseDTO nota) {
+    public void publicar(NotaResponseDTO nota, AccionEvento accion) {
         String idEvento = UUID.randomUUID().toString();
         String correlationId = correlationId();
         Long idCursoAsignatura = idCursoAsignatura(nota);
@@ -39,24 +40,37 @@ public class PublicadorNotaKafka {
             0,
             LocalDateTime.now(),
             idEvento,
-            correlationId);
+            correlationId,
+            accion);
+        outbox.registrar(idEvento, NombresKafka.TOPIC_RENDIMIENTO,
+            String.valueOf(nota.idEstudiante()), evento);
+    }
 
-        try {
-            kafkaTemplate.send(NombresKafka.TOPIC_RENDIMIENTO,
-                String.valueOf(nota.idEstudiante()), evento)
-                .whenComplete((resultado, error) -> {
-                    if (error != null) {
-                        log.warn("No se pudo publicar nota en Kafka idEvento={} correlationId={}: {}",
-                            idEvento, correlationId, error.getMessage());
-                    } else {
-                        log.info("Nota publicada en Kafka topic={} idEvento={} correlationId={}",
-                            NombresKafka.TOPIC_RENDIMIENTO, idEvento, correlationId);
-                    }
-                });
-        } catch (RuntimeException error) {
-            log.warn("Error al iniciar publicación de nota en Kafka idEvento={} correlationId={}: {}",
-                idEvento, correlationId, error.getMessage());
-        }
+    /**
+     * Notifica la eliminación lógica de una nota. El idCursoAsignatura puede
+     * venir nulo si la evaluación ya no está activa; el consumidor usará la
+     * proyección existente para recalcular el curso.
+     */
+    public void publicarEliminada(
+            Long idNota,
+            Long idEstudiante,
+            Long idEvaluacion,
+            Long idCursoAsignatura) {
+        String idEvento = UUID.randomUUID().toString();
+        EventoRendimientoKafka evento = new EventoRendimientoKafka(
+            idNota,
+            idEstudiante,
+            idEvaluacion,
+            idCursoAsignatura,
+            null,
+            null,
+            0,
+            LocalDateTime.now(),
+            idEvento,
+            correlationId(),
+            AccionEvento.ELIMINADA);
+        outbox.registrar(idEvento, NombresKafka.TOPIC_RENDIMIENTO,
+            String.valueOf(idEstudiante), evento);
     }
 
     private Long idCursoAsignatura(NotaResponseDTO nota) {

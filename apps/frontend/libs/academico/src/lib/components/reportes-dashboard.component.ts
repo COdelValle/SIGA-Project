@@ -2,7 +2,19 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SeccionCardComponent, SelectComponent, SelectOption } from '@siga/shared-ui';
-import { Observable, Subscription, catchError, forkJoin, map, of, switchMap, take, tap, timer } from 'rxjs';
+import {
+  Observable,
+  Subscription,
+  catchError,
+  forkJoin,
+  map,
+  of,
+  switchMap,
+  take,
+  tap,
+  timer,
+} from 'rxjs';
+import { formatearNota } from '../models/academico.model';
 import {
   CursoReporte,
   EstudianteReporte,
@@ -125,7 +137,9 @@ function iso(fecha: Date): string {
       @if (cargando()) {
         <div class="rounded-2xl bg-panel p-8 shadow-lg">
           <div class="flex items-center gap-3 text-muted" aria-live="polite">
-            <span class="h-5 w-5 animate-spin rounded-full border-2 border-gold border-t-transparent"></span>
+            <span
+              class="h-5 w-5 animate-spin rounded-full border-2 border-gold border-t-transparent"
+            ></span>
             Cargando indicadores…
           </div>
         </div>
@@ -144,7 +158,10 @@ function iso(fecha: Date): string {
         </siga-seccion-card>
       } @else {
         @if (errorParcial(); as mensaje) {
-          <p class="rounded-xl border border-warn/60 bg-warn/10 px-4 py-3 text-sm text-warn" aria-live="polite">
+          <p
+            class="rounded-xl border border-warn/60 bg-warn/10 px-4 py-3 text-sm text-warn"
+            aria-live="polite"
+          >
             {{ mensaje }}
           </p>
         }
@@ -164,7 +181,7 @@ function iso(fecha: Date): string {
           </article>
           <article class="rounded-2xl bg-panel p-5 shadow-lg">
             <p class="text-sm text-muted">Promedio general</p>
-            <p class="mt-1 text-3xl font-bold text-ok">{{ promedioGeneral() | number: '1.1-1' }}</p>
+            <p class="mt-1 text-3xl font-bold text-ok">{{ formatear(promedioGeneral()) }}</p>
           </article>
         </div>
 
@@ -190,25 +207,44 @@ function iso(fecha: Date): string {
                   </tr>
                 </thead>
                 <tbody>
-                  @for (item of asistenciaVisible(); track item.idEstudiante + '-' + item.idCursoAsignatura + '-' + item.fecha) {
+                  @for (
+                    item of asistenciaVisible();
+                    track item.idEstudiante + '-' + item.idCursoAsignatura + '-' + item.fecha
+                  ) {
                     <tr class="text-ink" [class.bg-surface]="$odd" [class.bg-panel]="!$odd">
                       <td class="px-4 py-3">{{ nombreEstudiante(item.idEstudiante) }}</td>
                       <td class="px-4 py-3">{{ nombreCurso(item.idCursoAsignatura) }}</td>
                       <td class="px-4 py-3">{{ item.fecha | date: 'dd/MM/yyyy' }}</td>
-                      <td [class]="'px-4 py-3 text-center font-semibold ' + clasePorcentaje(item.porcentajeInasistencia)">
+                      <td
+                        [class]="
+                          'px-4 py-3 text-center font-semibold ' +
+                          clasePorcentaje(item.porcentajeInasistencia)
+                        "
+                      >
                         {{ item.porcentajeInasistencia | number: '1.1-1' }}%
                       </td>
-                      <td class="px-4 py-3 text-center">{{ item.totalInasistencias }} / {{ item.totalRegistros }}</td>
                       <td class="px-4 py-3 text-center">
-                        <span [class]="'rounded-full px-2 py-1 text-xs font-semibold ' + claseRiesgo(item.nivelRiesgo)">
+                        {{ item.totalInasistencias }} / {{ item.totalRegistros }}
+                      </td>
+                      <td class="px-4 py-3 text-center">
+                        <span
+                          [class]="
+                            'rounded-full px-2 py-1 text-xs font-semibold ' +
+                            claseRiesgo(item.nivelRiesgo)
+                          "
+                        >
                           {{ item.nivelRiesgo }}
                         </span>
                       </td>
-                      <td class="px-4 py-3 text-muted">{{ item.actualizadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
+                      <td class="px-4 py-3 text-muted">
+                        {{ item.actualizadoEn | date: 'dd/MM/yyyy HH:mm' }}
+                      </td>
                     </tr>
                   } @empty {
                     <tr class="bg-panel text-muted">
-                      <td class="px-4 py-6 text-center" colspan="7">Sin registros de asistencia.</td>
+                      <td class="px-4 py-6 text-center" colspan="7">
+                        Sin registros de asistencia.
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -237,24 +273,40 @@ function iso(fecha: Date): string {
                   </tr>
                 </thead>
                 <tbody>
-                  @for (item of rendimientoVisible(); track item.idEstudiante + '-' + item.idEvaluacion) {
+                  @for (
+                    item of rendimientoVisible();
+                    track item.idEstudiante + '-' + item.idEvaluacion
+                  ) {
                     <tr class="text-ink" [class.bg-surface]="$odd" [class.bg-panel]="!$odd">
                       <td class="px-4 py-3">{{ nombreEstudiante(item.idEstudiante) }}</td>
                       <td class="px-4 py-3">{{ nombreCurso(item.idCursoAsignatura) }}</td>
-                      <td class="px-4 py-3 text-center">#{{ item.idEvaluacion }}</td>
-                      <td class="px-4 py-3 text-center">{{ item.puntaje ?? '—' }}</td>
-                      <td class="px-4 py-3 text-center font-semibold">{{ item.promedio ?? '—' }}</td>
+                      <td class="px-4 py-3 text-center">{{ item.nombreEvaluacion || '—' }}</td>
+                      <td class="px-4 py-3 text-center">
+                        {{ item.puntaje != null ? formatear(item.puntaje) : '—' }}
+                      </td>
+                      <td class="px-4 py-3 text-center font-semibold">
+                        {{ item.promedio != null ? formatear(item.promedio) : '—' }}
+                      </td>
                       <td class="px-4 py-3 text-center">{{ item.evaluacionesInsuficientes }}</td>
                       <td class="px-4 py-3 text-center">
-                        <span [class]="'rounded-full px-2 py-1 text-xs font-semibold ' + claseRiesgo(item.nivelRiesgo)">
+                        <span
+                          [class]="
+                            'rounded-full px-2 py-1 text-xs font-semibold ' +
+                            claseRiesgo(item.nivelRiesgo)
+                          "
+                        >
                           {{ item.nivelRiesgo }}
                         </span>
                       </td>
-                      <td class="px-4 py-3 text-muted">{{ item.actualizadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
+                      <td class="px-4 py-3 text-muted">
+                        {{ item.actualizadoEn | date: 'dd/MM/yyyy HH:mm' }}
+                      </td>
                     </tr>
                   } @empty {
                     <tr class="bg-panel text-muted">
-                      <td class="px-4 py-6 text-center" colspan="8">Sin registros de rendimiento.</td>
+                      <td class="px-4 py-6 text-center" colspan="8">
+                        Sin registros de rendimiento.
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -468,13 +520,20 @@ export class ReportesDashboardComponent implements OnInit {
       .subscribe((resultado) => this.aplicar(resultado));
   }
 
+  protected formatear(valor: number): string {
+    return formatearNota(valor);
+  }
+
   protected nombreEstudiante(id: number): string {
-    return this.estudiantes().find((estudiante) => estudiante.id === id)?.nombre ?? `Estudiante #${id}`;
+    return (
+      this.estudiantes().find((estudiante) => estudiante.id === id)?.nombre ??
+      'Estudiante sin nombre'
+    );
   }
 
   protected nombreCurso(id: number): string {
     const curso = this.cursos().find((item) => item.id === id);
-    return curso ? `${curso.curso} · ${curso.nombre}` : `Curso #${id}`;
+    return curso ? `${curso.curso} · ${curso.nombre}` : 'Curso sin nombre';
   }
 
   protected claseRiesgo(nivel: NivelRiesgo): string {
@@ -557,9 +616,13 @@ export class ReportesDashboardComponent implements OnInit {
     }
     this.error.set(null);
     if (resultado.errorAsistencia) {
-      this.errorParcial.set('No se pudo actualizar la asistencia; se mantienen los datos disponibles.');
+      this.errorParcial.set(
+        'No se pudo actualizar la asistencia; se mantienen los datos disponibles.',
+      );
     } else if (resultado.errorRendimiento) {
-      this.errorParcial.set('No se pudo actualizar el rendimiento; se mantienen los datos disponibles.');
+      this.errorParcial.set(
+        'No se pudo actualizar el rendimiento; se mantienen los datos disponibles.',
+      );
     } else {
       this.errorParcial.set(null);
     }

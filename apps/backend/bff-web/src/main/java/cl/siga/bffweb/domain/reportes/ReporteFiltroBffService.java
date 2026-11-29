@@ -85,11 +85,11 @@ public class ReporteFiltroBffService {
             try {
                 ClaseResponseDTO clase = claseClient.getClaseById(id);
                 if (clase == null || clase.nivel() == null) {
-                    return "Curso #" + id;
+                    return "Curso sin nombre";
                 }
                 return clase.nivel().getDescripcion() + " " + clase.letra();
             } catch (RuntimeException ex) {
-                return "Curso #" + id;
+                return "Curso sin nombre";
             }
         });
     }

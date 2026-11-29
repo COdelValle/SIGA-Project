@@ -16,6 +16,7 @@ export interface IndicadorAsistencia {
 export interface IndicadorRendimiento {
   idEstudiante: number;
   idEvaluacion: number;
+  nombreEvaluacion: string | null;
   idCursoAsignatura: number;
   puntaje: number | null;
   promedio: number | null;

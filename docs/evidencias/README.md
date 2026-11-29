@@ -6,7 +6,7 @@ Este directorio acompaña la matriz de rúbricas externa preparada por el equipo
 
 Cada ejecución debe incluir: ID `E1-ENC-*`, `E1-PRES-*`, `E2-ENC-*` o `E2-PRES-*`; fecha/hora; commit SHA; entorno (`local`, Testcontainers, CI o AWS); caso positivo/negativo; esperado/obtenido; estado; enlace al run y referencia al artefacto.
 
-Para EP3 usar los prefijos `E3-ENC-*` (código/build/pruebas) y `E3-PRES-*` (despliegue y demostración operativa). La guía reproducible está en [`../pruebas-manuales-ep3-aws.md`](../pruebas-manuales-ep3-aws.md).
+Para EP3 usar los prefijos `E3-ENC-*` (código/build/pruebas) y `E3-PRES-*` (despliegue y demostración operativa). La guía reproducible está en [`../pruebas-manuales-ep3-aws.md`](../pruebas-manuales-ep3-aws.md) y la recorrida de Kafka UI en [`../pruebas-manuales-kafka-ui.md`](../pruebas-manuales-kafka-ui.md).
 
 Para un fallo, conservar el intento `FALLA`, diagnóstico y corrección. Crear una nueva verificación `OK` para demostrar la solución; no reemplazar ni borrar el fallo inicial. No declarar un indicador 100% si queda un caso requerido sin probar o sin evidencia vigente.
 
@@ -26,6 +26,8 @@ Los artefactos/binarios deben subirse a GitHub Actions o guardarse como capturas
 Un punto solo pasa a `100% demostrado` cuando están verdes las pruebas automáticas aplicables y la evidencia manual/cloud necesaria. El estado del código se registra por separado del estado de infraestructura: un unit test no demuestra que AWS/Entra/RabbitMQ estén activos.
 
 ## EP3 Kafka — verificación vigente
+
+> La evidencia `E3-PRES-20261116-01` y `E3-PRES-20261117-01` refleja la política anterior de 7 días y sin DLT. La política vigente en código es 90/365 días, cuatro topics con `.DLT` y `commitRecovered=true`; requiere una nueva corrida de evidencia antes de declararla demostrada en AWS.
 
 - `E3-ENC-20261115-01`: Maven backend `BUILD SUCCESS` (los tests dependientes de Testcontainers se omitieron por el Docker Desktop local), 4/4 pruebas de seguridad del administrador Kafka, 283/283 pruebas frontend, build Angular de producción y configuración de ambos Compose válidas. Ver detalle en [`E3-ENC-20261115-01/README.md`](E3-ENC-20261115-01/README.md).
 - `E3-ENC-20261115-02`: PR #121 para promover a `deploy`; CodeQL corregido y checks de backend/frontend/E2E/infra/CodeQL verdes. GitGuardian continúa bloqueando el PR con un hallazgo que requiere revisar su detalle en el dashboard. Ver [`E3-ENC-20261115-02/README.md`](E3-ENC-20261115-02/README.md).

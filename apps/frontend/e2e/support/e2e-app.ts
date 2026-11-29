@@ -15,9 +15,7 @@ export const pageResponse = {
   empty: true,
 };
 
-const rawConfig = JSON.parse(
-  readFileSync(join(process.cwd(), 'e2e', 'config.e2e.json'), 'utf8'),
-);
+const rawConfig = JSON.parse(readFileSync(join(process.cwd(), 'e2e', 'config.e2e.json'), 'utf8'));
 
 const scopes = [...new Set(rawConfig.msal.scopes.map((scope: string) => scope.split('/').pop()))];
 const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
@@ -89,6 +87,7 @@ export async function mockAuth(page: Page, rol: Rol, useMocks = false): Promise<
           {
             idEstudiante: 41,
             idEvaluacion: 12,
+            nombreEvaluacion: 'Prueba de unidad',
             idCursoAsignatura: 8,
             puntaje: 3.5,
             promedio: 3.5,

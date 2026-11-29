@@ -25,22 +25,43 @@ function requireTokens(label, source, tokens) {
   }
 }
 
+const names = read(
+  'apps/backend/libs/core-share/src/main/java/cl/siga/coreshare/mensajeria/NombresKafka.java',
+);
+requireTokens('NombresKafka.java', names, [
+  'siga.academico.asistencias',
+  'siga.academico.rendimiento',
+  '".DLT"',
+  'TOPIC_ASISTENCIAS_DLT',
+  'TOPIC_RENDIMIENTO_DLT',
+]);
+
 const provisioning = read(
   'apps/backend/ms-kafka-admin/src/main/java/cl/siga/ms_kafka/config/TopicProvisioningConfig.java',
 );
 requireTokens('TopicProvisioningConfig.java', provisioning, [
   'PARTICIONES = 3',
   'FACTOR_REPLICACION = 3',
-  '604800000',
-  '134217728',
+  'MIN_IN_SYNC_REPLICAS = 2',
   'CLEANUP_POLICY_DELETE',
-  'siga.academico.asistencias',
-  'siga.academico.rendimiento',
+  '7776000000',
+  '31536000000',
+  '134217728',
+  'TOPIC_ASISTENCIAS_DLT',
+  'TOPIC_RENDIMIENTO_DLT',
+]);
+
+const adminConfig = read('apps/backend/ms-kafka-admin/src/main/resources/application.yaml');
+requireTokens('ms-kafka-admin/application.yaml', adminConfig, [
+  'SIGA_KAFKA_ASISTENCIAS_RETENTION_MS',
+  'SIGA_KAFKA_RENDIMIENTO_RETENTION_MS',
+  'SIGA_KAFKA_RETENTION_BYTES',
 ]);
 
 const composeTokens = [
   'KAFKA_MIN_INSYNC_REPLICAS: 2',
   'KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"',
+  'KAFKA_OFFSETS_RETENTION_MINUTES: 10080',
 ];
 for (const composePath of [
   'docker-compose.yml',
@@ -50,5 +71,5 @@ for (const composePath of [
 }
 
 console.log(
-  'kafka-topic-policy: OK (3 particiones, RF 3, min ISR 2, retencion 7d/128MiB, auto-create deshabilitado)',
+  'kafka-topic-policy: OK (4 topics, 3 particiones, RF 3, min ISR 2, retencion 90d/365d, DLT y offsets 7d)',
 );

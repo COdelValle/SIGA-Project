@@ -2,6 +2,9 @@ server:
   port: 8089
 
 siga:
+  kafka:
+    outbox:
+      enabled: true
   notificaciones:
     outbox:
       enabled: true
@@ -15,7 +18,9 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
       properties:
+        enable.idempotence: true
         spring.json.add.type.headers: false
   datasource:
     url: jdbc:mariadb://${DB_HOST:localhost}:3306/siga_notas_db

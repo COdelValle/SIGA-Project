@@ -9,9 +9,9 @@ import { RouterLink } from '@angular/router';
   selector: 'siga-seccion-card',
   imports: [RouterLink],
   template: `
-    <section class="overflow-hidden rounded-2xl bg-panel shadow-lg">
+    <section class="rounded-2xl bg-panel shadow-lg">
       <header
-        class="flex flex-wrap items-center justify-between gap-3 border-b border-gold bg-bar px-4 py-3"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-gold bg-bar px-4 py-3"
       >
         <h3 class="text-lg font-semibold text-gold">{{ title }}</h3>
         @if (actionLabel && actionRoute) {

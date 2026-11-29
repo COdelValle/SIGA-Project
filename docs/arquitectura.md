@@ -88,7 +88,7 @@ Ambos flujos usan ACK manual, reintentos acotados y logs/correlation ID comparti
 
 ### Carga 2: reportes y riesgos
 
-`ms-asistencias` y `ms-notas` publican eventos a los topics `siga.academico.asistencias` y `siga.academico.rendimiento`. `ms-reportes` consume ambos con grupos propios, persiste proyecciones idempotentes en `siga_reportes_db` y publica alertas de riesgo por RabbitMQ hacia `ms-notificaciones`. `ms-kafka-admin` administra el clúster y provisiona los topics con retención acotada para la demo.
+`ms-asistencias` y `ms-notas` publican eventos a los topics `siga.academico.asistencias` y `siga.academico.rendimiento`. `ms-reportes` consume ambos con grupos propios, persiste proyecciones idempotentes en `siga_reportes_db` y publica alertas de riesgo por RabbitMQ hacia `ms-notificaciones`. Los errores permanentes o agotados se publican en `<topic>.DLT` con `commitRecovered=true`. `ms-kafka-admin` administra el clúster y provisiona los cuatro topics con RF 3, `min.insync.replicas=2` y retención diferenciada: 90 días para asistencias y 365 días para rendimiento histórico.
 
 ## Despliegue
 

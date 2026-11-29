@@ -6,9 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import cl.siga.coreshare.dto.asistencia.enums.State;
+import cl.siga.coreshare.dto.kafka.AccionEvento;
 import cl.siga.coreshare.dto.kafka.EventoAsistenciaKafka;
 import cl.siga.coreshare.dto.kafka.EventoRendimientoKafka;
 import cl.siga.coreshare.dto.notificaciones.NivelRiesgo;
+import cl.siga.coreshare.mensajeria.EventoInvalidoException;
 import cl.siga.msreportes.model.entity.AlertaRiesgo;
 import cl.siga.msreportes.model.entity.EventoReporteProcesado;
 import cl.siga.msreportes.model.entity.ProyeccionAsistencia;
@@ -52,7 +54,7 @@ class ReporteProcesamientoServiceTest {
 
         assertThatThrownBy(() -> service.procesarAsistencia(
             new ConsumerRecord<>("siga.academico.asistencias", 0, 1L, "10", invalido)))
-            .isInstanceOf(IllegalArgumentException.class)
+            .isInstanceOf(EventoInvalidoException.class)
             .hasMessageContaining("Payload Kafka inválido");
     }
 
@@ -254,6 +256,59 @@ class ReporteProcesamientoServiceTest {
         assertThat(guardada.getIdEvento()).isEqualTo("evento-proyeccion");
         assertThat(guardada.getCorrelationId()).isEqualTo("corr-proyeccion");
         assertThat(guardada.getActualizadoEn()).isEqualTo(timestamp);
+    }
+
+    @Test
+    void eliminaProyeccionDeAsistenciaConAccionEliminada() {
+        EventoReporteProcesadoRepository eventos = mock(EventoReporteProcesadoRepository.class);
+        ProyeccionAsistenciaRepository asistencias = mock(ProyeccionAsistenciaRepository.class);
+        ProyeccionAsistencia existente = ProyeccionAsistencia.builder()
+            .id(1L).idEstudiante(10L).idCursoAsignatura(4L).build();
+        when(asistencias.findByIdEstudianteAndIdCursoAsignatura(10L, 4L))
+            .thenReturn(java.util.Optional.of(existente));
+        ReporteProcesamientoService service = servicioCon(eventos, asistencias);
+        EventoAsistenciaKafka evento = new EventoAsistenciaKafka(
+            1L, 10L, 4L, null, null, null, null, 0, 0,
+            LocalDateTime.now(), "evento-elimina-a", "corr-elimina-a", AccionEvento.ELIMINADA);
+
+        service.procesarAsistencia(
+            new ConsumerRecord<>("siga.academico.asistencias", 0, 1L, "10", evento));
+
+        verify(asistencias).delete(existente);
+        verify(asistencias, never()).save(any());
+        verify(eventos).save(any(EventoReporteProcesado.class));
+    }
+
+    @Test
+    void eliminaProyeccionDeRendimientoYRecalculaElCurso() {
+        EventoReporteProcesadoRepository eventos = mock(EventoReporteProcesadoRepository.class);
+        ProyeccionRendimientoRepository rendimiento = mock(ProyeccionRendimientoRepository.class);
+        ProyeccionRendimiento eliminada = ProyeccionRendimiento.builder()
+            .id(1L).idEstudiante(10L).idEvaluacion(30L).idCursoAsignatura(20L)
+            .idNota(2L).puntaje(2.0).build();
+        ProyeccionRendimiento restante = ProyeccionRendimiento.builder()
+            .id(2L).idEstudiante(10L).idEvaluacion(29L).idCursoAsignatura(20L)
+            .idNota(1L).puntaje(6.0).build();
+        when(rendimiento.findByIdEstudianteAndIdEvaluacion(10L, 30L))
+            .thenReturn(java.util.Optional.of(eliminada));
+        when(rendimiento.findByIdEstudianteAndIdCursoAsignatura(10L, 20L))
+            .thenReturn(List.of(restante));
+        ReporteProcesamientoService service = new ReporteProcesamientoService(
+            validator, eventos, mock(ProyeccionAsistenciaRepository.class), rendimiento,
+            mock(AlertaRiesgoRepository.class));
+        EventoRendimientoKafka evento = new EventoRendimientoKafka(
+            2L, 10L, 30L, 20L, null, null, 0,
+            LocalDateTime.now(), "evento-elimina-r", "corr-elimina-r", AccionEvento.ELIMINADA);
+
+        service.procesarRendimiento(
+            new ConsumerRecord<>("siga.academico.rendimiento", 1, 2L, "10", evento));
+
+        verify(rendimiento).delete(eliminada);
+        verify(rendimiento).save(restante);
+        assertThat(restante.getPromedio()).isEqualTo(6.0);
+        assertThat(restante.getEvaluacionesInsuficientes()).isZero();
+        assertThat(restante.getNivelRiesgo()).isEqualTo(NivelRiesgo.NORMAL);
+        verify(eventos).save(any(EventoReporteProcesado.class));
     }
 
     @Test

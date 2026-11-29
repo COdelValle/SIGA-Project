@@ -14,6 +14,7 @@ import cl.siga.coreshare.dto.asistencia.AsistenciaResponseDTO;
 import cl.siga.coreshare.dto.asistencia.RegistrarAsistenciaRequestDTO;
 import cl.siga.coreshare.dto.asistencia.enums.Justificacion;
 import cl.siga.coreshare.dto.asistencia.enums.State;
+import cl.siga.coreshare.dto.kafka.AccionEvento;
 import cl.siga.coreshare.exception.BusinessException;
 import cl.siga.coreshare.exception.ResourceNotFoundException;
 import cl.siga.coreshare.mensajeria.UmbralesNotificacion;
@@ -91,7 +92,8 @@ public class AsistenciaService {
             creada.idEstudiante(), creada.idCursoAsignatura(), creada.fecha());
         long totalRegistros = contarRegistrosDelMes(
             creada.idEstudiante(), creada.idCursoAsignatura(), creada.fecha());
-        publicadorKafka.publicar(creada, porcentajeInasistencia, totalRegistros, totalInasistencias);
+        publicarEstadoAsistencia(
+            creada.idEstudiante(), creada.idCursoAsignatura(), AccionEvento.CREADA, null);
 
         // RabbitMQ solo avisa si el estado es AUSENTE o ATRASADO (el PUT de
         // justificación no notifica).
@@ -119,7 +121,10 @@ public class AsistenciaService {
                 asistencia.setJustificacion(Justificacion.PENDIENTE);
             }
         }
-        return mapper.toResponseDto(repository.save(asistencia));
+        AsistenciaResponseDTO actualizada = mapper.toResponseDto(repository.save(asistencia));
+        publicarEstadoAsistencia(
+            actualizada.idEstudiante(), actualizada.idCursoAsignatura(), AccionEvento.ACTUALIZADA, null);
+        return actualizada;
     }
 
     @Transactional(readOnly = true)
@@ -163,5 +168,38 @@ public class AsistenciaService {
             .orElseThrow(() -> new ResourceNotFoundException("Asistencia con ID " + id + " no encontrada."));
         asistencia.setActive(false);
         repository.save(asistencia);
+        publicarEstadoAsistencia(
+            asistencia.getIdEstudiante(), asistencia.getIdCursoAsignatura(),
+            AccionEvento.ACTUALIZADA, asistencia.getId());
+    }
+
+    /**
+     * Publica el snapshot vigente del estudiante/curso. Si la última asistencia
+     * fue eliminada y no quedan registros activos, publica la eliminación de la
+     * proyección.
+     */
+    private void publicarEstadoAsistencia(
+            Long idEstudiante,
+            Long idCursoAsignatura,
+            AccionEvento accion,
+            Long idAsistenciaEliminada) {
+        Asistencia ultima = repository
+            .findFirstByIdEstudianteAndIdCursoAsignaturaAndActiveTrueOrderByFechaDescIdDesc(
+                idEstudiante, idCursoAsignatura)
+            .orElse(null);
+        if (ultima == null) {
+            publicadorKafka.publicarEliminada(
+                idEstudiante, idCursoAsignatura, idAsistenciaEliminada);
+            return;
+        }
+        AsistenciaResponseDTO snapshot = mapper.toResponseDto(ultima);
+        double porcentaje = calcularPorcentajeInasistenciaDelMes(
+            idEstudiante, idCursoAsignatura, ultima.getFecha());
+        long totalInasistencias = contarInasistenciasDelMes(
+            idEstudiante, idCursoAsignatura, ultima.getFecha());
+        long totalRegistros = contarRegistrosDelMes(
+            idEstudiante, idCursoAsignatura, ultima.getFecha());
+        publicadorKafka.publicar(
+            snapshot, porcentaje, totalRegistros, totalInasistencias, accion);
     }
 }
