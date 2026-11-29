@@ -38,6 +38,7 @@ const asistencia: IndicadorAsistencia = {
 const rendimiento: IndicadorRendimiento = {
   idEstudiante: 41,
   idEvaluacion: 12,
+  nombreEvaluacion: 'Prueba de unidad',
   idCursoAsignatura: 8,
   puntaje: 3.5,
   promedio: 3.5,
@@ -100,6 +101,9 @@ describe('ReportesDashboardComponent', () => {
     expect(texto).toContain('Ana Pérez');
     expect(texto).toContain('CRITICO');
     expect(texto).toContain('45');
+    expect(texto).toContain('Prueba de unidad');
+    expect(texto).toContain('3,5');
+    expect(texto).not.toContain('#12');
     expect(texto).toContain('Última actualización');
   });
 

@@ -1,4 +1,13 @@
-import { Component, ElementRef, EventEmitter, HostListener, Input, Output, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  EventEmitter,
+  HostListener,
+  Input,
+  Output,
+  inject,
+  signal,
+} from '@angular/core';
 import { SelectOption } from './select.model';
 
 /**
@@ -8,6 +17,7 @@ import { SelectOption } from './select.model';
  */
 @Component({
   selector: 'siga-select',
+  host: { class: 'block' },
   template: `
     <div class="relative">
       <button
@@ -17,14 +27,14 @@ import { SelectOption } from './select.model';
         [attr.aria-label]="ariaLabel || null"
         [attr.title]="etiquetaSeleccionada()"
         [disabled]="disabled"
-        class="flex w-full items-center justify-between gap-3 border border-line bg-panel py-3 pl-4 pr-10 text-left text-base text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-60"
+        class="flex w-full items-center justify-between gap-3 border border-line bg-panel py-3 pr-10 pl-4 text-left text-base text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-60"
         [class.rounded-xl]="!abierto()"
         [class.rounded-t-xl]="abierto()"
         [class.border-b-0]="abierto()"
       >
-        <span class="break-words whitespace-normal">{{ etiquetaSeleccionada() }}</span>
+        <span class="min-w-0 flex-1 truncate">{{ etiquetaSeleccionada() }}</span>
         <svg
-          class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gold transition-transform"
+          class="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-gold transition-transform"
           [class.rotate-180]="abierto()"
           viewBox="0 0 24 24"
           fill="none"
@@ -41,7 +51,7 @@ import { SelectOption } from './select.model';
       @if (abierto()) {
         <ul
           role="listbox"
-          class="absolute left-0 right-0 top-full z-30 max-h-60 overflow-auto rounded-b-xl border border-t-0 border-line bg-panel"
+          class="absolute top-full right-0 left-0 z-50 max-h-60 overflow-auto rounded-b-xl border border-t-0 border-line bg-panel shadow-xl"
         >
           @for (opcion of options; track opcion.value) {
             <li role="option" [attr.aria-selected]="opcion.value === value">
@@ -49,7 +59,7 @@ import { SelectOption } from './select.model';
                 type="button"
                 (click)="seleccionar(opcion, $event)"
                 [attr.title]="opcion.label"
-                class="block w-full break-words border border-transparent px-4 py-2.5 text-left text-sm text-ink transition hover:border-gold hover:bg-gold/10"
+                class="block w-full border border-transparent px-4 py-2.5 text-left text-sm break-words text-ink transition hover:border-gold hover:bg-gold/10"
                 [class.border-gold]="opcion.value === value"
               >
                 {{ opcion.label }}

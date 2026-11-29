@@ -7,31 +7,51 @@ const configPath = resolve(
   root,
   'apps/backend/ms-reportes/src/main/java/cl/siga/msreportes/config/KafkaConsumerConfig.java',
 );
+const namesPath = resolve(
+  root,
+  'apps/backend/libs/core-share/src/main/java/cl/siga/coreshare/mensajeria/NombresKafka.java',
+);
 
 function fail(message) {
   console.error(`kafka-error-policy: ${message}`);
   process.exit(1);
 }
 
-let source;
-try {
-  source = readFileSync(configPath, 'utf8');
-} catch (error) {
-  fail(`no se pudo leer ${configPath}: ${error.message}`);
+function read(path, label) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    fail(`no se pudo leer ${label}: ${error.message}`);
+  }
 }
+
+const source = read(configPath, 'KafkaConsumerConfig.java');
+const names = read(namesPath, 'NombresKafka.java');
 
 const missing = [];
-if (!source.includes('DefaultErrorHandler')) {
-  missing.push('DefaultErrorHandler');
+for (const token of [
+  'DefaultErrorHandler',
+  'DeadLetterPublishingRecoverer',
+  'FixedBackOff(1_000L, 2L)',
+  'setCommitRecovered(true)',
+  'setFailIfSendResultIsError(true)',
+  'addNotRetryableExceptions',
+  'AckMode.RECORD',
+]) {
+  if (!source.includes(token)) {
+    missing.push(token);
+  }
 }
-if (!source.includes('FixedBackOff(1000L, 2L)')) {
-  missing.push('FixedBackOff(1000L, 2L)');
+if (!names.includes('".DLT"') || !names.includes('TOPIC_ASISTENCIAS_DLT')) {
+  missing.push('topics .DLT en NombresKafka');
 }
 if (missing.length > 0) {
-  fail(`falta la politica esperada en KafkaConsumerConfig: ${missing.join(', ')}`);
+  fail(`falta la politica esperada de DLT: ${missing.join(', ')}`);
 }
-if (source.includes('DeadLetterPublishingRecoverer')) {
-  fail('se encontro DeadLetterPublishingRecoverer; la politica esperada es log y descarte sin DLQ');
+if (source.includes('la politica esperada es log y descarte sin DLQ')) {
+  fail('KafkaConsumerConfig conserva la politica antigua sin DLT');
 }
 
-console.log('kafka-error-policy: OK (2 reintentos de 1000 ms, log y descarte sin DLQ)');
+console.log(
+  'kafka-error-policy: OK (2 reintentos de 1000 ms, DLT .DLT, commit del offset recuperado)',
+);

@@ -2,7 +2,7 @@
 
 Este directorio es la referencia por componente del backend. `docs/backend.md` mantiene el panorama transversal; aquí se describen responsabilidad, dependencias declaradas, patrones y acoplamientos de cada ejecutable. La arquitectura de sistema está en [`docs/arquitectura.md`](../arquitectura.md).
 
-SIGA tiene **11 microservicios de dominio/soporte**, un **BFF Web** y una biblioteca transversal (`core-share`). `ms-auditoria` está comentado en el POM padre, no se cuenta como implementado y tiene reservado el puerto 8082.
+SIGA tiene **13 microservicios de dominio/soporte**, un **BFF Web** y una biblioteca transversal (`core-share`). `ms-auditoria` está comentado en el POM padre, no se cuenta como implementado y tiene reservado el puerto 8082.
 
 ## Fichas
 
@@ -20,6 +20,8 @@ SIGA tiene **11 microservicios de dominio/soporte**, un **BFF Web** y una biblio
 | Asistencias | 8090 | `siga_asistencias_db` | [ms-asistencias.md](ms-asistencias.md) |
 | Notificaciones | 8091 | `siga_notificaciones_db` | [ms-notificaciones.md](ms-notificaciones.md) |
 | Administración RabbitMQ | 8092 | No | [ms-rabbitmq-admin.md](ms-rabbitmq-admin.md) |
+| Reportes y proyecciones | 8093 | `siga_reportes_db` | [ms-reportes.md](ms-reportes.md) |
+| Administración Kafka | 8095 | No | [ms-kafka-admin.md](ms-kafka-admin.md) |
 | Biblioteca transversal | — | No | [core-share.md](core-share.md) |
 
 ## Dependencias entre componentes
@@ -66,12 +68,16 @@ flowchart LR
   MQ -. perfiles y estado .-> APO
 ```
 
-### Dos flujos asíncronos distintos
+### Flujos asíncronos
 
 1. **Registro de usuario:** `ms-usuarios-auth` persiste solicitud/proceso/outbox; aprovisiona Entra ID y publica eventos por rol. `ms-estudiantes`, `ms-docentes` y `ms-apoderados` consumen y devuelven estado. Las definiciones viven en `core-share/RegistrationMessagingConfig.java` y se habilitan por propiedad en servicios AMQP participantes.
 2. **Notificaciones académicas:** `ms-evaluaciones`, `ms-notas` y `ms-asistencias` escriben outbox transaccional; el dispatcher publica eventos versionados; `ms-notificaciones` consume, deduplica y persiste la bandeja. Topología académica: topic `intercambio-notificaciones`, colas por dominio y DLQ en direct `siga.dlx.direct`.
 
-Ambos flujos usan constantes/configuración compartidas, pero tienen contratos, eventos y consumidores diferentes; no deben documentarse como una única cola de “notificaciones”.
+Los dos flujos RabbitMQ usan constantes/configuración compartidas, pero tienen contratos, eventos y consumidores diferentes; no deben documentarse como una única cola de “notificaciones”.
+
+### Flujo Kafka de analítica
+
+`ms-asistencias` y `ms-notas` publican a `siga.academico.asistencias` y `siga.academico.rendimiento`; `ms-reportes` consume con grupos propios y publica alertas por RabbitMQ. `ms-kafka-admin` administra el clúster y provisiona los topics y sus `.DLT`. Kafka complementa los dos flujos RabbitMQ: no los reemplaza ni comparte sus contratos.
 
 ## Dependencias comunes y lectura de POM
 

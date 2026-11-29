@@ -27,6 +27,7 @@ import io.qameta.allure.Owner;
 import io.qameta.allure.Severity;
 import io.qameta.allure.SeverityLevel;
 
+import cl.siga.coreshare.dto.kafka.AccionEvento;
 import cl.siga.coreshare.dto.notas.NotaResponseDTO;
 import cl.siga.coreshare.dto.notas.ActualizarNotaRequestDTO;
 import cl.siga.coreshare.dto.notas.RegistrarNotaRequestDTO;
@@ -133,7 +134,8 @@ class NotaServiceTest {
         service.saveNota(new RegistrarNotaRequestDTO(1L, 9L, 6.5));
 
         org.mockito.Mockito.verify(publicador).publicarCreada(any(NotaResponseDTO.class));
-        verify(publicadorKafka).publicar(new NotaResponseDTO(100L, 1L, 9L, 6.5));
+        verify(publicadorKafka).publicar(
+            new NotaResponseDTO(100L, 1L, 9L, 6.5), AccionEvento.CREADA);
         org.mockito.Mockito.verify(publicador, org.mockito.Mockito.never())
             .publicarActualizada(org.mockito.ArgumentMatchers.any());
     }
@@ -148,6 +150,8 @@ class NotaServiceTest {
         service.saveNota(new RegistrarNotaRequestDTO(1L, 9L, 6.2));
 
         org.mockito.Mockito.verify(publicador).publicarActualizada(any(NotaResponseDTO.class));
+        verify(publicadorKafka).publicar(
+            new NotaResponseDTO(7L, 1L, 9L, 6.2), AccionEvento.ACTUALIZADA);
         org.mockito.Mockito.verify(publicador, org.mockito.Mockito.never())
             .publicarCreada(org.mockito.ArgumentMatchers.any());
     }
@@ -163,11 +167,11 @@ class NotaServiceTest {
 
         assertThat(actualizada.score()).isEqualTo(6.2);
         verify(publicador).publicarActualizada(actualizada);
-        verify(publicadorKafka).publicar(actualizada);
+        verify(publicadorKafka).publicar(actualizada, AccionEvento.ACTUALIZADA);
     }
 
     @Test
-    void borradoLogicoDeNotaNoPublicaEvento() {
+    void borradoLogicoDeNotaPublicaEliminacion() {
         Nota existente = Nota.builder()
             .id(16L).idEstudiante(1L).idEvaluacion(9L).score(5.0).active(true).build();
         when(repository.findById(16L)).thenReturn(Optional.of(existente));
@@ -175,6 +179,7 @@ class NotaServiceTest {
         service.deleteNota(16L);
 
         assertThat(existente.isActive()).isFalse();
+        verify(publicadorKafka).publicarEliminada(16L, 1L, 9L, null);
         verify(publicador, never()).publicarCreada(any(NotaResponseDTO.class));
         verify(publicador, never()).publicarActualizada(any(NotaResponseDTO.class));
     }

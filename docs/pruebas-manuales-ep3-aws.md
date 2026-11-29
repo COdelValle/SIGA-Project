@@ -6,14 +6,16 @@ Guía separada para comprobar los requisitos de código y funcionamiento de la E
 
 > Terraform creó los ECR `siga-kafka-admin` y `siga-reportes` y amplió EBS de 10 a 20 GB sin destrucciones. Los secrets AWS se renovaron y SSM volvió a estar accesible. El CD está resuelto; resta desplegar la corrección de rendimiento descubierta por el smoke sintético.
 
+> **Política vigente en código (28 de noviembre de 2026):** los cuatro topics (dos de negocio y sus `.DLT`) usan 3 particiones, RF=3 y `min.insync.replicas=2`. Asistencias y su DLT retienen 90 días; rendimiento y su DLT retienen 365 días; todos usan `cleanup.policy=delete` y 128 MiB por partición. `ms-reportes` publica errores permanentes y agotados en `<topic>.DLT` con `commitRecovered=true`. El entorno AWS desplegado conserva la política anterior de 7 días hasta que se ejecute el próximo CD y se aplique la configuración a los topics existentes. Ver [`apps/backend/ms-kafka-admin/ReadmeKAFKA.md`](../apps/backend/ms-kafka-admin/ReadmeKAFKA.md).
+
 ## 1. Justificación tecnológica para la evaluación
 
 - **Kafka para analítica y RabbitMQ para colas de trabajo/notificaciones.** Kafka ofrece topics durables y particionados, offsets y relectura para recalcular proyecciones. RabbitMQ conserva la distribución de tareas y notificaciones ya implementada, con confirmaciones y DLQ. Kafka complementa ese flujo; no lo sustituye.
-- **Dos topics de negocio.** `siga.academico.asistencias` y `siga.academico.rendimiento` separan dominios y consumidores; `ms-reportes` mantiene proyecciones y alertas.
+- **Dos topics de negocio y sus DLT.** `siga.academico.asistencias` y `siga.academico.rendimiento` separan dominios y consumidores; `ms-reportes` mantiene proyecciones y alertas, y cada topic tiene un `.DLT` para mensajes no procesables.
 - **Clave `idEstudiante`.** Mantiene afinidad y orden por estudiante dentro de cada topic. Los estudiantes se distribuyen entre las tres particiones. El orden no es global entre particiones ni entre topics.
 - **Tres particiones.** Permiten hasta tres consumidores activos en paralelo por grupo, sujeto a que haya suficientes réplicas de `ms-reportes`.
 - **Tres réplicas y `min.insync.replicas=2`.** Una pérdida de broker puede dejar dos réplicas sincronizadas. Si quedan dos brokers fuera de servicio, una escritura con `acks=all` debe rechazarse para proteger la durabilidad.
-- **Retención de siete días y 128 MiB por partición.** Da una ventana acotada para reprocesar eventos sin usar Kafka como almacenamiento permanente y limita la presión sobre el EBS compartido.
+- **Retención diferenciada y 128 MiB por partición.** Asistencias y su DLT conservan 90 días; rendimiento y su DLT conservan 365 días. La ventana acotada permite reprocesar eventos sin usar Kafka como almacenamiento permanente y el límite por tamaño reduce la presión sobre el EBS compartido.
 - **Límite de AWS Academy.** Los tres brokers y ZooKeeper comparten una EC2. Las pruebas pueden demostrar tolerancia a la pérdida de procesos broker; no demuestran alta disponibilidad frente a una falla del host o de la zona.
 - **Consumer groups y deduplicación.** Los grupos de reportes separan asistencia y rendimiento; `idEvento` y el registro de eventos procesados permiten ignorar redeliveries. El lag indica si el consumo alcanza a la publicación.
 
@@ -80,13 +82,15 @@ Con acceso de lectura a GitHub/AWS y a Session Manager o SSH:
 
 ## 5. Kafka UI y metadatos de topics
 
+> Para una prueba paso a paso de todas las funciones de Kafka UI (dashboard, brokers, topics, mensajes, consumer groups, settings, estadísticas y DLT) usa [`pruebas-manuales-kafka-ui.md`](pruebas-manuales-kafka-ui.md). Esta sección se limita a la evidencia de metadatos del despliegue.
+
 Una vez superado el preflight:
 
 1. Abrir `https://kafka.<IP-pública-con-guiones>.sslip.io` en una ventana privada.
 2. Sin autenticar, comprobar que el acceso esté protegido. Autenticarse con el usuario y la **contraseña original** correspondiente al hash configurado; verificar que Kafka UI carga el clúster `SIGA`.
 3. Capturar la página de overview sin mostrar credenciales. Debe indicar tres brokers conectados.
-4. En Kafka UI inspeccionar `siga.academico.asistencias` y `siga.academico.rendimiento`: cada uno debe tener tres particiones y factor de replicación tres. Verificar líder, réplicas e ISR de cada partición.
-5. Confirmar para ambos: `retention.ms=604800000`, `retention.bytes=134217728`, `cleanup.policy=delete`.
+4. En Kafka UI inspeccionar los cuatro topics (`asistencias`, `asistencias.DLT`, `rendimiento`, `rendimiento.DLT`): cada uno debe tener tres particiones, factor de replicación tres y `min.insync.replicas=2`. Verificar líder, réplicas e ISR de cada partición.
+5. Confirmar las políticas: asistencias y su DLT con `retention.ms=7776000000`; rendimiento y su DLT con `retention.ms=31536000000`; todos con `retention.bytes=134217728` y `cleanup.policy=delete`.
 
 Como alternativa de inspección desde la EC2:
 
@@ -94,7 +98,11 @@ Como alternativa de inspección desde la EC2:
 docker exec kafka-1 kafka-topics --bootstrap-server kafka-1:29092 \
   --describe --topic siga.academico.asistencias
 docker exec kafka-1 kafka-topics --bootstrap-server kafka-1:29092 \
+  --describe --topic siga.academico.asistencias.DLT
+docker exec kafka-1 kafka-topics --bootstrap-server kafka-1:29092 \
   --describe --topic siga.academico.rendimiento
+docker exec kafka-1 kafka-topics --bootstrap-server kafka-1:29092 \
+  --describe --topic siga.academico.rendimiento.DLT
 docker exec kafka-1 kafka-configs --bootstrap-server kafka-1:29092 \
   --entity-type topics --entity-name siga.academico.asistencias --describe
 docker exec kafka-1 kafka-configs --bootstrap-server kafka-1:29092 \
@@ -112,7 +120,9 @@ Guardar la salida sin datos personales. En Kafka UI, no dejar mensajes de produc
 5. Probar los endpoints de lectura del administrador para topics, brokers, grupos, offsets, lag y salud de particiones con el JWT de prueba autorizado. Confirmar `401/403` para llamadas sin permisos y respuesta correcta con rol/scope permitido.
 6. Repetir con eventos de asistencia y rendimiento. No afirmar flujo “en tiempo real” a partir de una prueba unitaria: guardar marcas de tiempo de publicación, consumo y consulta.
 
-Las operaciones de actualización/eliminación de asistencia y eliminación de notas deben figurar como **brecha conocida** hasta que el código publique esos cambios y la proyección los procese; no marcar consistencia completa de proyecciones para esos casos.
+Las operaciones de actualización/eliminación de asistencia y eliminación de notas ya publican eventos (`CREADA`, `ACTUALIZADA`, `ELIMINADA`) a través del outbox Kafka de cada servicio. La proyección de asistencia se recalcula con el último registro activo y la de rendimiento recalcula el promedio simple y las evaluaciones insuficientes del estudiante/curso. Verificar el flujo creando, editando y eliminando un registro de prueba.
+
+Para reconstruir datos históricos que no pasaron por Kafka (seeds), ejecutar en AWS `tools/backfill-reportes-aws.sh` con `ms-reportes` detenido. El script respalda `siga_reportes_db`, elimina las proyecciones derivadas y las reconstruye desde `siga_asistencias_db`, `siga_notas_db` y `siga_evaluaciones_db`. Solo incluye evaluaciones activas.
 
 **Smoke AWS 2026-11-16:** el evento sintético de asistencia se consumió y apareció en la proyección con lag 0. El de rendimiento falló en `dc98259` por campos NOT NULL sin inicializar; tras el fix de `df32827`, una nueva publicación (`e3-smoke-r-20261116-02`) persistió la proyección con lag 0. Detalle en [`evidencias/E3-PRES-20261116-01/README.md`](evidencias/E3-PRES-20261116-01/README.md).
 
@@ -229,10 +239,10 @@ El caso de prueba no sustituye la explicación de que la EC2 es un único domini
 |---|---|---|
 | Build backend/frontend y pruebas CI | Compilación y pruebas básicas del encargo | Verde; declarar por separado tests omitidos |
 | Compose local y AWS validado | Kafka/ZooKeeper/brokers y Kafka UI | Servicios definidos, configuración parseable y healthchecks verdes |
-| Kafka UI y metadatos | Tres brokers, dos topics, 3 particiones/3 réplicas | Metadatos exactos y autenticación Basic Auth probada |
+| Kafka UI y metadatos | Tres brokers, cuatro topics, 3 particiones/3 réplicas | Metadatos exactos, DLT visibles y autenticación Basic Auth probada |
 | Publicación/consumo de ambos DTO | Productores, consumidores, claves y flujo | Eventos visibles, procesados y consultables en reportes |
 | Consumer groups, offsets y lag | Administración y operación | Grupos correctos, offsets avanzan y lag se recupera |
-| Errores y duplicados | Validación, reintentos, logs e idempotencia | Resultado observado coincide con política documentada |
+| Errores y duplicados | Validación, reintentos, DLT e idempotencia | Inválidos en `.DLT`, offset avanzado y proyección sin cambios |
 | Uno y dos brokers fuera | Tolerancia a fallas, ISR y min ISR | Un broker: escritura de prueba; dos: rechazo esperado; recuperación completa |
 | RabbitMQ antes/después | Kafka complementa sin romper colas previas | Cluster, colas, exchanges, ACK/DLQ sanos |
 | API Gateway, JWT y login | Integración cloud de presentación | Inválidos rechazados y flujo autenticado válido demostrado |
@@ -241,11 +251,27 @@ Un indicador solo pasa a `100% demostrado` cuando su requisito de código está 
 
 ## 10. Política de errores de consumo Kafka
 
-`ms-reportes` configura `DefaultErrorHandler` con `FixedBackOff(1000L, 2L)` en
-`KafkaConsumerConfig`: un registro que falla se reintenta **2 veces** con 1 segundo de
-espera, se registra con `Mensaje Kafka inválido o no procesable ...` y luego se descarta.
-**No existe DLQ en Kafka** para estos topics; la DLQ es una capacidad de RabbitMQ y no
-aplica a este flujo. La deduplicación se apoya en `idEvento`: un evento ya registrado en
+`ms-reportes` configura `DefaultErrorHandler` con `FixedBackOff(1000L, 2L)` y un
+`DeadLetterPublishingRecoverer` hacia `<topic>.DLT` en `KafkaConsumerConfig`:
+
+- **Error permanente** (`EventoInvalidoException`, payload nulo o inválido): no se
+  reintenta y se publica directamente en el DLT.
+- **Error de deserialización** (`DeserializationException`): se considera no
+  reintentable y se publica en el DLT. El valor puede ser nulo o conservarse como
+  bytes/base64; el header de excepción conserva la causa y el dato original para
+  diagnóstico.
+- **Error transitorio** (por ejemplo, una falla temporal de base de datos): se reintenta
+  **2 veces** con 1 segundo de espera. Si persiste, se publica en el DLT.
+- **Avance de offset:** `setCommitRecovered(true)` y `AckMode.RECORD` confirman el offset
+  del registro recuperado después de que el DLT acepta la publicación.
+- **DLT no disponible:** no se confirma el offset y el registro se vuelve a entregar. Se
+  prioriza no perder el evento; la partición se detiene hasta que el DLT esté disponible.
+- **Headers del DLT:** se conservan key, partición y headers `kafka_dlt-*`
+  (`kafka_dlt-original-topic`, `kafka_dlt-original-partition`,
+  `kafka_dlt-original-offset`, `kafka_dlt-exception-fqcn`,
+  `kafka_dlt-exception-message`, `kafka_dlt-exception-stacktrace`).
+
+La deduplicación se apoya en `idEvento`: un evento ya registrado en
 `eventos_reportes_procesados` se ignora con `Evento de asistencia/rendimiento duplicado
 ignorado`.
 
@@ -253,10 +279,32 @@ Pasos para reproducir el caso de payload inválido:
 
 1. Publicar un evento de asistencia sin `idEstudiante` con un `idEvento` nuevo (nunca
    reutilizar uno ya procesado).
-2. Verificar en `docker logs ms-reportes` los 3 registros del listener (original + 2
-   reintentos) y la línea `Mensaje Kafka inválido o no procesable`.
-3. Confirmar que el offset del grupo avanzó y que no existen filas en
-   `proyecciones_asistencia` ni en `eventos_reportes_procesados` para ese `idEvento`.
+2. Verificar en `docker logs ms-reportes` la línea `Fallo Kafka intento 1` y luego
+   `Mensaje Kafka no procesable; se publica en DLT ...` (los errores permanentes no
+   consumen los dos reintentos).
+3. Consumir el DLT y comprobar key, payload y headers:
+
+   ```bash
+   docker exec kafka-1 kafka-console-consumer \
+     --bootstrap-server kafka-1:29092 \
+     --topic siga.academico.asistencias.DLT \
+     --from-beginning --max-messages 1 \
+     --property print.key=true --property print.headers=true
+   ```
+
+4. Confirmar que el offset del grupo avanzó:
+
+   ```bash
+   docker exec kafka-1 kafka-consumer-groups \
+     --bootstrap-server kafka-1:29092 \
+     --describe --group siga-reportes-asistencias
+   ```
+
+5. Confirmar que no existen filas en `proyecciones_asistencia` ni en
+   `eventos_reportes_procesados` para ese `idEvento`.
+6. Repetir con un JSON malformado para comprobar el camino de deserialización. En ese
+   caso el valor del registro en el DLT puede ser nulo o conservarse como bytes/base64,
+   y el dato/causa original queda en los headers de excepción.
 
 Los checks automáticos de esta política son `node tools/ci/kafka-error-policy.mjs` y
 `node tools/ci/kafka-topic-policy.mjs` (ambos deben salir con código 0).

@@ -39,6 +39,12 @@ Los nombres de exchanges, colas, DLQ y routing keys de ambos flujos viven en `si
 
 `ms-rabbitmq-admin` administra topología en tiempo de ejecución por REST; sus cambios pueden diferir de la declaración estática si no se coordinan. El dashboard sirve para verificar broker; no es contrato canónico de nombres.
 
+## Flujo Kafka de analítica
+
+`ms-asistencias` y `ms-notas` publican eventos académicos con `acks=all` e idempotencia a `siga.academico.asistencias` y `siga.academico.rendimiento`. `ms-reportes` los consume con los grupos `siga-reportes-asistencias` y `siga-reportes-rendimiento`, usa `AckMode.RECORD`, valida el payload, mantiene proyecciones idempotentes por `idEvento` y publica alertas por RabbitMQ. Los errores permanentes (`EventoInvalidoException`, deserialización) y los transitorios agotados se publican en `<topic>.DLT`; el offset del registro recuperado se confirma para que el grupo avance.
+
+`ms-kafka-admin` provisiona cuatro topics (dos de negocio y sus `.DLT`) con 3 particiones, RF 3, `min.insync.replicas=2`, `cleanup.policy=delete` y retención diferenciada: 90 días para asistencias y 365 días para rendimiento. Los topics existentes no se reconfiguran solos con `KafkaAdmin`; los cambios de retención se aplican con `PATCH /api/kafka/topics/{nombre}/config` o `kafka-configs --alter`.
+
 ## Configuración y operación
 
 Compose y Terraform inyectan variables en tiempo de ejecución (`SPRING_DATASOURCE_*`, `AZURE_*`, `MS_*_URL`, `SPRING_RABBITMQ_*`, `REGISTRO_*`). Los valores reales permanecen en `.env`/GitHub Secrets; la documentación solo enumera nombres. Health en `/actuator/health`; una respuesta healthy no demuestra por sí sola que todos los flujos externos funcionan.

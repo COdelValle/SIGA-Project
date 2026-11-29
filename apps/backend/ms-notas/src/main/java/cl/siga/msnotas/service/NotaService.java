@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import cl.siga.coreshare.dto.evaluaciones.EvaluacionResponseDTO;
+import cl.siga.coreshare.dto.kafka.AccionEvento;
 import cl.siga.coreshare.dto.notas.ActualizarNotaRequestDTO;
 import cl.siga.coreshare.dto.notas.NotaResponseDTO;
 import cl.siga.coreshare.dto.notas.RegistrarNotaRequestDTO;
@@ -82,14 +84,14 @@ public class NotaService {
             nota.setActive(true);
             NotaResponseDTO reactivada = mapper.toResponseDto(repository.save(nota));
             publicador.publicarActualizada(reactivada);
-            publicadorKafka.publicar(reactivada);
+            publicadorKafka.publicar(reactivada, AccionEvento.ACTUALIZADA);
             return reactivada;
         }
 
         Nota nota = mapper.toEntity(request);
         NotaResponseDTO creada = mapper.toResponseDto(repository.save(nota));
         publicador.publicarCreada(creada);
-        publicadorKafka.publicar(creada);
+        publicadorKafka.publicar(creada, AccionEvento.CREADA);
         return creada;
     }
 
@@ -102,7 +104,7 @@ public class NotaService {
 
         NotaResponseDTO actualizada = mapper.toResponseDto(repository.save(existingNota));
         publicador.publicarActualizada(actualizada);
-        publicadorKafka.publicar(actualizada);
+        publicadorKafka.publicar(actualizada, AccionEvento.ACTUALIZADA);
         return actualizada;
     }
 
@@ -112,5 +114,20 @@ public class NotaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Nota con ID " + id + " no encontrada."));
         existingNota.setActive(false);
         repository.save(existingNota);
+        publicadorKafka.publicarEliminada(
+            existingNota.getId(),
+            existingNota.getIdEstudiante(),
+            existingNota.getIdEvaluacion(),
+            idCursoAsignaturaDe(existingNota.getIdEvaluacion()));
+    }
+
+    private Long idCursoAsignaturaDe(Long idEvaluacion) {
+        try {
+            EvaluacionResponseDTO evaluacion = evaluacionClient.getEvaluacionById(idEvaluacion);
+            return evaluacion == null ? null : evaluacion.idCursoAsignatura();
+        } catch (RuntimeException error) {
+            // La evaluación pudo eliminarse; el consumidor usará la proyección existente.
+            return null;
+        }
     }
 }

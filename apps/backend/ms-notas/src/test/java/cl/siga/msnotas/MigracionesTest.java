@@ -47,6 +47,10 @@ class MigracionesTest {
             assertTrue(seed.next());
             assertTrue(seed.getInt(1) >= 3, "deberia haber notas de seed");
 
+            var outbox = statement.executeQuery("SELECT COUNT(*) FROM kafka_event_outbox");
+            assertTrue(outbox.next());
+            assertTrue(outbox.getInt(1) >= 0, "deberia existir la tabla del outbox Kafka");
+
             // Par fuera del seed y duplicado exacto: el unique lo rechaza.
             statement.executeUpdate(
                     "INSERT INTO notas (id_estudiante, id_evaluacion, score, active) VALUES (999, 9999, 6.0, TRUE)");
