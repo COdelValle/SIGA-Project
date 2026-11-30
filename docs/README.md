@@ -22,6 +22,7 @@
 | [`testing.md`](testing.md) | Allure 3, contratos OpenAPI, cobertura, E2E con auth simulada y publicacion en Pages. |
 | [`pruebas-manuales-ep3-aws.md`](pruebas-manuales-ep3-aws.md) | Guía independiente para Kafka, failover controlado, regresión RabbitMQ y evidencia EP3 en local/AWS. |
 | [`pruebas-manuales-kafka-ui.md`](pruebas-manuales-kafka-ui.md) | Paso a paso de cada función de Kafka UI: brokers, topics, mensajes, consumer groups, settings, DLT y limpieza segura. |
+| [`pruebas-manuales-rabbitmq.md`](pruebas-manuales-rabbitmq.md) | Paso a paso de la Management UI de RabbitMQ: topología, publicación/consumo, ACK/NACK, DLQ, errores y tolerancia a fallos. |
 | [`registro-pruebas.md`](registro-pruebas.md) | Bitácora cronológica de verificaciones ejecutadas; conservar como evidencia histórica. |
 | [`evidencias/README.md`](evidencias/README.md) | Convención para guardar pruebas positivas/negativas y vincular artefactos. |
 | [`auditoria-backend.md`](auditoria-backend.md) | Auditoría histórica y trazabilidad de remediaciones; no usar sus hallazgos antiguos como estado vigente sin cotejar con las fichas actuales. |
